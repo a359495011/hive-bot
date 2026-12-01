@@ -75,7 +75,7 @@ export function apply(ctx, config = {}) {
   const waits = new WaitGraph(store, log)
   const workflows = new WorkflowRunner(bots, queue, store, { tickMs: 2000 }, log)
   // 单回合失控守卫：连续全错的步、原地重复调用 → 在下一个步边界拒批，干净停下。
-  const guard = new RunawayGuard({ maxErrorSteps: 3, maxRepeatCalls: 3 }, log)
+  const guard = new RunawayGuard({ maxErrorSteps: 3, maxStepErrors: 4, maxRepeatCalls: 3 }, log)
 
   // 回合边界出队：pre-step 一次只认领一条；回合结束再放行下一条。
   ctx.on('agent/pre-step', async (payload, next) => {
@@ -793,6 +793,59 @@ export function apply(ctx, config = {}) {
     async execute(args) {
       const page = queue.deadLetters({ limit: args?.limit, cursor: args?.cursor })
       return { total: page.total, items: page.items, ...page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor } }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_guard_status',
+    description: `${brand} 单回合失控守卫的当前状态：哪些会话被暂停、暂停原因、最近暂停记录与阈值。`,
+    parameters: {},
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          paused: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                sessionId: { type: 'string', required: true },
+                reason: { type: 'string', required: true },
+              },
+            },
+          },
+          recentCount: { type: 'number', required: true },
+          limits: {
+            type: 'object',
+            required: true,
+            additionalProperties: false,
+            properties: {
+              maxErrorSteps: { type: 'number', required: true },
+              maxStepErrors: { type: 'number', required: true },
+              maxRepeatCalls: { type: 'number', required: true },
+            },
+          },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: `当前暂停 ${value.paused.length} 个会话；累计暂停记录 ${value.recentCount} 条；` +
+          `阈值：连续全错步 ${value.limits.maxErrorSteps}、步内连续失败 ${value.limits.maxStepErrors}、重复调用 ${value.limits.maxRepeatCalls}`,
+      }],
+    },
+    async execute() {
+      return {
+        paused: guard.snapshot().map(item => ({ sessionId: item.sessionId, reason: String(item.reason) })),
+        recentCount: guard.pauses.length,
+        limits: {
+          maxErrorSteps: guard.maxErrorSteps,
+          maxStepErrors: guard.maxStepErrors,
+          maxRepeatCalls: guard.maxRepeatCalls,
+        },
+      }
     },
   }))
 

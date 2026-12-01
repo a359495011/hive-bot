@@ -19,6 +19,9 @@ const DEFAULT_MAX_ERROR_STEPS = 3
 /** 同一步里出现多少次相同调用（工具名 + 参数）→ 判为原地打转。 */
 const DEFAULT_MAX_REPEAT_CALLS = 3
 
+/** 单步之内连续多少次工具失败 → 立即暂停（步边界惩罚太慢，步内暴走拦不住）。 */
+const DEFAULT_MAX_STEP_ERRORS = 4
+
 export class RunawayGuard {
   /**
    * @param {object} options
@@ -29,6 +32,7 @@ export class RunawayGuard {
   constructor(options, log) {
     this.maxErrorSteps = options?.maxErrorSteps ?? DEFAULT_MAX_ERROR_STEPS
     this.maxRepeatCalls = options?.maxRepeatCalls ?? DEFAULT_MAX_REPEAT_CALLS
+    this.maxStepErrors = options?.maxStepErrors ?? DEFAULT_MAX_STEP_ERRORS
     this.log = log
     /** @type {Map<string, {errorSteps:number, stepCalls:number, stepErrors:number, calls:string[], paused?:string}>} */
     this.sessions = new Map()
@@ -70,10 +74,14 @@ export class RunawayGuard {
     }
   }
 
-  /** 一次工具结果：只关心成没成。 */
+  /** 一次工具结果：步内连续失败到达阈值就立刻暂停，不等步边界。 */
   onToolResult(sessionId, isError) {
     const row = this.row(sessionId)
-    if (isError === true) row.stepErrors += 1
+    if (isError !== true) return
+    row.stepErrors += 1
+    if (row.stepErrors >= this.maxStepErrors) {
+      this.pause(sessionId, `TURN_PAUSED_STEP：单步内连续 ${row.stepErrors} 次工具失败`)
+    }
   }
 
   /** 一步结束：整步全错就累计，否则清零。 */
