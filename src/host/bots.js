@@ -304,7 +304,18 @@ export class BotManager {
     const text = String(input.text ?? '').trim()
     if (text === '') throw new Error('转派内容不能为空')
 
-    const result = await this.deliver(target, { text: `[来自 ${from.name}] ${text}` })
+    const body = `[来自 ${from.name}] ${text}`
+    if (this.queue !== undefined) {
+      const enqueued = this.queue.enqueue(target, {
+        text: body,
+        messageId: `relay-${randomUUID()}`,
+        priority: 'interactive',
+      })
+      if (enqueued.accepted !== true) throw new Error(`转派入队失败：${enqueued.reason ?? 'unknown'}`)
+      this.log.info('转派入队：%s -> %s', from.name, target.name)
+      return { delivered: target.name, queued: true }
+    }
+    const result = await this.deliver(target, { text: body })
     if (!result.delivered) throw new Error(result.error ?? '投递失败')
     this.log.info('转派：%s -> %s', from.name, target.name)
     return { delivered: target.name, queued: true }
@@ -328,6 +339,15 @@ export class BotManager {
 
   /**
    * 给一个 Bot 投递消息，等它跑完这一轮，返回它说的话。
+  /** 接上队列：单聊走「入队 + 等终态」，不再直接 followup。 */
+  attachQueue(queue) {
+    this.queue = queue
+  }
+
+  /**
+   * 给一个 Bot 投递消息，等它跑完这一轮，返回它说的话。
+   * 有队列时走旁路入队（foreground + bypass）：绕过节流与单飞，
+   * 失败/超时会带回明确状态（failed / discarded / timeout），不会死等。
    * @param {{botId:string, text:string, timeoutMs?:number}} input
    */
   async send(input) {
@@ -336,6 +356,37 @@ export class BotManager {
     const text = String(input.text ?? '').trim()
     if (text === '') throw new Error('要发的内容不能为空')
 
+    const timeoutMs = input.timeoutMs ?? SEND_TIMEOUT_MS
+    if (this.queue === undefined) return this.sendDirect(bot, text, timeoutMs)
+
+    const startedAt = Date.now()
+    const enqueued = this.queue.enqueue(bot, {
+      text,
+      messageId: `send-${randomUUID()}`,
+      priority: 'foreground',
+      bypass: true,
+    })
+    if (enqueued.accepted !== true) throw new Error(`入队失败：${enqueued.reason ?? 'unknown'}`)
+
+    this.buffers.set(bot.sessionId, [])
+    const outcome = await this.queue.waitFor(enqueued.task.id, timeoutMs)
+    const parts = this.buffers.get(bot.sessionId) ?? []
+    bot.updatedAt = Date.now()
+    this.store.save(this.state)
+
+    return {
+      botId: bot.id,
+      name: bot.name,
+      reply: parts.join('\n\n').trim(),
+      settled: outcome.state === 'settled',
+      state: outcome.state,
+      error: outcome.error,
+      elapsedMs: Date.now() - startedAt,
+    }
+  }
+
+  /** 无队列时的直投路径（保留给早期调试）。 */
+  async sendDirect(bot, text, timeoutMs) {
     const handle = await this.ensureLive(bot)
     const agent = handle.agent
     this.buffers.set(bot.sessionId, [])
@@ -346,7 +397,6 @@ export class BotManager {
       source: { kind: 'user' },
     }))
 
-    const timeoutMs = input.timeoutMs ?? SEND_TIMEOUT_MS
     const idle = agent.whenIdle().then(() => 'idle')
     const raced = await Promise.race([
       idle,
@@ -362,6 +412,7 @@ export class BotManager {
       name: bot.name,
       reply: parts.join('\n\n').trim(),
       settled: raced === 'idle',
+      state: raced === 'idle' ? 'settled' : 'timeout',
       elapsedMs: Date.now() - startedAt,
     }
   }

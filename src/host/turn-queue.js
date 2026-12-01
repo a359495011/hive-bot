@@ -106,6 +106,8 @@ export class TurnQueue {
     this.idleSweeps = new Map()
     /** @type {Set<string>} 故障注入：这些 Bot 的 pump 直接失效（仅测试用） */
     this.injectedFailure = new Set()
+    /** @type {Map<string, (r:object)=>void>} taskId -> 等待者（send 用它等结果） */
+    this.waiters = new Map()
 
     this.restore()
     // 定时清扫：入队超时 + 继续出队（离线/被节流的队列不会被 pump 唤醒）
@@ -213,6 +215,7 @@ export class TurnQueue {
     live.state = TaskState.CANCELLED
     live.cancelledAt = Date.now()
     live.cancelReason = reason ?? 'manual'
+    this.settleWaiter(live, 'cancelled')
     this.queues.set(live.botId, this.bucket(live.botId).filter(task => task.id !== live.id))
     this.store.save(state)
     this.log.info('任务已取消：%s（原状态 %s）', taskId, was)
@@ -443,6 +446,7 @@ export class TurnQueue {
       hops: input.hops ?? 0,
       state: TaskState.QUEUED,
       priority: input.priority ?? 'interactive',
+      bypass: input.bypass === true,
       seq: (this.seqCounter = (this.seqCounter ?? 0) + 1),
       enqueuedAt: now,
       attempts: 0,
@@ -534,7 +538,8 @@ export class TurnQueue {
    * @returns {object|undefined}
    */
   claimNext(bot) {
-    if (this.inflightOf(bot) !== undefined) return undefined
+    const bypassCandidate = this.bucket(bot.id).find(task => task.state === TaskState.QUEUED && task.bypass === true)
+    if (bypassCandidate === undefined && this.inflightOf(bot) !== undefined) return undefined
     const task = this.pickNext(this.bucket(bot.id))
     if (task === undefined) return undefined
     if ((task.nextAttemptAt ?? 0) > Date.now()) return undefined
@@ -567,7 +572,8 @@ export class TurnQueue {
     const task = this.pickNext(list)
     if (task === undefined) return
 
-    if (this.inflightOf(bot) !== undefined) return
+    const bypassCandidate = this.bucket(bot.id).find(task => task.state === TaskState.QUEUED && task.bypass === true)
+    if (bypassCandidate === undefined && this.inflightOf(bot) !== undefined) return
 
     // 离线 Bot：消息留队，等上线或超时（超时由 sweep 按 unreachable 处理）
     if (this.bots.statusOf(bot) === 'offline') {
@@ -582,7 +588,8 @@ export class TurnQueue {
 
     // 节流：超过就下一轮再试。但 foreground 例外——它是用来「打断等待」的，
     // 不该被每分钟配额挡住，否则高优先级只是排队顺序更好看而已。
-    if (this.consumedLastMinute(bot) >= this.throttlePerMinute && (task.priority ?? 'interactive') !== 'foreground') {
+    const bypassing = task.bypass === true
+    if (!bypassing && this.consumedLastMinute(bot) >= this.throttlePerMinute && (task.priority ?? 'interactive') !== 'foreground') {
       return
     }
 
@@ -598,6 +605,7 @@ export class TurnQueue {
           claimed.state = TaskState.DISCARDED
           claimed.discardedAt = Date.now()
           claimed.discardReason = 'attempts-exhausted'
+          this.settleWaiter(claimed, 'discarded')
           this.log.warn('尝试 %d 次仍失败 → discarded：%s', claimed.attempts, bot.name)
         } else {
           claimed.state = TaskState.QUEUED
@@ -641,6 +649,7 @@ export class TurnQueue {
           if (offline) {
             if (now - lastProgress < this.unreachableMs) continue
             task.state = TaskState.FAILED
+            this.settleWaiter(task, 'failed')
             task.error = 'unreachable'
             task.timedOutAt = now
             changed = true
@@ -649,6 +658,7 @@ export class TurnQueue {
           }
           if (!gateOpen || now - lastProgress < this.stalledMs) continue
           task.state = TaskState.FAILED
+          this.settleWaiter(task, 'failed')
           task.error = 'stalled'
           task.timedOutAt = now
           changed = true
@@ -661,6 +671,7 @@ export class TurnQueue {
         if (offline) {
           if (now - task.createdAt < this.unreachableMs) continue
           task.state = TaskState.FAILED
+          this.settleWaiter(task, 'failed')
           task.error = 'unreachable'
           task.timedOutAt = now
           changed = true
@@ -672,6 +683,7 @@ export class TurnQueue {
         // 可达：门控打开 + 600 秒无进展 才判 stalled
         if (!gateOpen || now - lastProgress < this.stalledMs) continue
         task.state = TaskState.FAILED
+        this.settleWaiter(task, 'failed')
         task.error = 'stalled'
         task.timedOutAt = now
         changed = true
@@ -770,12 +782,36 @@ export class TurnQueue {
       task.state = TaskState.SETTLED
       task.settledAt = Date.now()
       changed = true
+      this.settleWaiter(task, 'settled')
     }
     if (changed) {
       this.queues.set(bot.id, list.filter(task => task.state !== TaskState.SETTLED))
       this.store.save(this.state())
     }
     void this.pump(bot)
+  }
+
+  /** 注册等待者：send 用它在任务终态时拿到结果，不会死等。 */
+  waitFor(taskId, timeoutMs = 180_000) {
+    return new Promise(resolve => {
+      const timer = setTimeout(() => {
+        this.waiters.delete(taskId)
+        resolve({ state: 'timeout', taskId, timedOut: true })
+      }, timeoutMs)
+      timer.unref?.()
+      this.waiters.set(taskId, result => {
+        clearTimeout(timer)
+        this.waiters.delete(taskId)
+        resolve(result)
+      })
+    })
+  }
+
+  /** 任务进入终态时唤醒等待者（settled / failed / discarded / cancelled）。 */
+  settleWaiter(task, state, extra = {}) {
+    const waiter = this.waiters.get(task.id)
+    if (waiter === undefined) return
+    waiter({ state, taskId: task.id, error: task.error, ...extra })
   }
 
   dispose() {

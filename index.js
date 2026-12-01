@@ -73,6 +73,7 @@ export function apply(ctx, config = {}) {
   }, log)
   const groups = new GroupService(bots, store, { maxHops: 3, queue }, log)
   const waits = new WaitGraph(store, log)
+  bots.attachQueue(queue)
   const workflows = new WorkflowRunner(bots, queue, store, { tickMs: 2000 }, log)
   // 单回合失控守卫：连续全错的步、原地重复调用 → 在下一个步边界拒批，干净停下。
   const guard = new RunawayGuard({ maxErrorSteps: 3, maxStepErrors: 4, maxRepeatCalls: 3 }, log)
