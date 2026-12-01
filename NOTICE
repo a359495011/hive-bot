@@ -1,0 +1,29 @@
+Hive（蜂巢）
+Copyright 2026 Hive 项目作者
+
+本作品是原创实现，面向 DeepSeek Harness（DSH）的原生插件。
+
+原创性与所有权声明
+------------------
+
+1. 本仓全部源码由本项目作者编写，**不包含 ds-bot 或任何第三方 Bot 产品的源代码**。
+2. 与 ds-bot 的关系仅限于「公开可见的产品行为」这一层：读它的界面、文档与运行时表现，
+   据此判断一个 Bot 产品应该有哪些能力。没有复制、改写、反编译它的实现代码，
+   也没有把它的文件搬进本仓。
+3. 运行时只依赖 DSH 发行版自带的公开服务与包（`@deepseek-ai/*`），以及 Node 内置模块。
+   除 peerDependency 声明外不引入第三方依赖；新增依赖必须在此文件登记并说明用途。
+4. 本仓以 Apache License 2.0 授权（见 LICENSE）。著作权归本项目作者所有；
+   使用、修改、再分发均按该许可证执行。
+
+依赖登记
+--------
+
+- `@deepseek-ai/dsh-tools` —— 工具注册（`defineTool`），DSH 自带
+- `@deepseek-ai/dsh-llm` —— 构造用户消息（`createUserMessage`），DSH 自带
+- `@deepseek-ai/schemastery` —— 插件配置 schema，DSH 自带
+- `node:*` —— 文件、路径、crypto、os，标准库
+
+第三方素材
+----------
+
+- `icon.svg` —— 本项目自绘。

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Hive 蜂巢",
+    "description": "在 DeepSeek Harness 上原生长驻的 Bot 团队：建 Bot、跟 Bot 聊、让 Bot 之间互相投递、从飞书直达。当前为 M0 骨架，只注册一个连通性自检工具。",
+    "detail": "docs/DETAIL.md"
+  }
+}

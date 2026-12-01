@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Hive",
+    "description": "Long-lived Bot teams on DeepSeek Harness: create Bots, talk to them, let them message each other, and reach them from Feishu. M0 skeleton registers a connectivity self-check tool.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,233 @@
+/**
+ * Hive 的 Bot 实体与生命周期。
+ *
+ * 一个 Bot = 一个 DSH Agent（独立 session）+ 一份人格指令 + 一个模型路由。
+ * 消息投递走 Agent.followup：排队到回合边界执行，不打断正在跑的任务。
+ *
+ * @module @local/hive-bot/host/bots
+ */
+
+import { randomUUID } from 'node:crypto'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
+
+/** 一次 hive_send 的默认上限；超时不代表失败，只说明这一轮还没跑完。 */
+const SEND_TIMEOUT_MS = 180_000
+
+/** 从 assistant/message 事件里取出可见文本（丢掉 reasoning）。 */
+function textOfAssistant(event) {
+  const blocks = event?.data?.message?.content
+  if (!Array.isArray(blocks)) return ''
+  return blocks
+    .filter(block => block?.type === 'text' && typeof block.text === 'string')
+    .map(block => block.text)
+    .join('\n')
+    .trim()
+}
+
+/**
+ * 管住全部 Bot：懒加载会话、投递消息、收集回复、落盘元数据。
+ */
+export class BotManager {
+  /**
+   * @param {import('@deepseek-ai/cordis').Context} ctx - 宿主上下文。
+   * @param {import('./store.js').BotStore} store - 状态存储。
+   * @param {object} defaults - 默认路由。
+   * @param {string} defaults.cwd - Bot 会话的工作目录。
+   * @param {{provider?:string, model?:string}} [defaults.model] - 建 Bot 时的默认模型路由。
+   * @param {ReturnType<import('@deepseek-ai/cordis').Context['logger']>} log - 日志器。
+   */
+  constructor(ctx, store, defaults, log) {
+    this.ctx = ctx
+    this.store = store
+    this.defaults = defaults
+    this.log = log
+    this.state = store.load()
+    /** @type {Map<string, {agent: object, dispose: () => Promise<void>}>} */
+    this.live = new Map()
+    /** @type {Map<string, string[]>} sessionId -> 本轮 assistant 文本片段 */
+    this.buffers = new Map()
+
+    // 回复采集：只认自己 Bot 的会话，按 assistant/message 累积，回合开始清空。
+    this.offEvent = ctx.on('session/event', (session, event) => {
+      const sessionId = session?.id
+      if (typeof sessionId !== 'string' || !this.knownSessionIds().has(sessionId)) return
+      if (event?.type === 'turn/start') { this.buffers.set(sessionId, []); return }
+      if (event?.type !== 'assistant/message') return
+      const text = textOfAssistant(event)
+      if (text === '') return
+      const list = this.buffers.get(sessionId) ?? []
+      list.push(text)
+      this.buffers.set(sessionId, list)
+    })
+  }
+
+  /** 所有已知 bot 的 sessionId 集合，用于过滤事件。 */
+  knownSessionIds() {
+    if (this.sessionIds === undefined || this.sessionIds.size !== this.state.bots.length) {
+      this.sessionIds = new Set(this.state.bots.map(bot => bot.sessionId))
+    }
+    return this.sessionIds
+  }
+
+  /** 列出全部 Bot（不唤醒会话）。 */
+  list() {
+    return this.state.bots.map(bot => ({
+      id: bot.id,
+      name: bot.name,
+      model: bot.model,
+      status: this.live.get(bot.id)?.agent?.status ?? 'cold',
+      createdAt: bot.createdAt,
+    }))
+  }
+
+  /** 按 id 找 Bot 元数据。 */
+  find(botId) {
+    return this.state.bots.find(bot => bot.id === botId || bot.name === botId)
+  }
+
+  /**
+   * 建一个 Bot：分配 session、注册人格段落、落盘。
+   * @param {{name:string, instructions?:string, provider?:string, model?:string}} input
+   */
+  async create(input) {
+    const name = String(input.name ?? '').trim()
+    if (name === '') throw new Error('Bot 名字不能为空')
+    if (this.state.bots.some(bot => bot.name === name)) throw new Error(`已存在同名 Bot：${name}`)
+
+    const bot = {
+      id: `bot-${randomUUID().slice(0, 8)}`,
+      name,
+      instructions: String(input.instructions ?? '').trim() || `你是 ${name}。简洁、直接、只做被交代的事。`,
+      model: {
+        ...this.defaults.model,
+        ...input.provider !== undefined ? { provider: input.provider } : {},
+        ...input.model !== undefined ? { model: input.model } : {},
+      },
+      sessionId: `session-${randomUUID()}`,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    }
+
+    await this.spawn(bot)
+    this.state.bots.push(bot)
+    this.sessionIds = undefined
+    this.store.save(this.state)
+    return bot
+  }
+
+  /** 起一个 Agent（新会话路径）。 */
+  async spawn(bot) {
+    const handle = await this.ctx.agents.create({
+      sessionId: bot.sessionId,
+      meta: { cwd: this.defaults.cwd },
+      agentOptions: bot.model,
+      setup: agentCtx => this.installPersona(agentCtx, bot),
+    })
+    this.live.set(bot.id, handle)
+    this.log.info('Hive Bot 已就绪：%s (%s)', bot.name, bot.sessionId)
+    return handle
+  }
+
+  /** 恢复一个已落盘的会话。 */
+  async adopt(bot) {
+    const handle = await this.ctx.agents.resume({
+      resumeSessionId: bot.sessionId,
+      agentOptions: bot.model,
+      setup: agentCtx => this.installPersona(agentCtx, bot),
+    })
+    this.live.set(bot.id, handle)
+    this.log.info('Hive Bot 已恢复：%s (%s)', bot.name, bot.sessionId)
+    return handle
+  }
+
+  /** 把人格指令注册成 Agent 作用域的 prompt 段落。 */
+  installPersona(agentCtx, bot) {
+    agentCtx.systemPrompt.section({
+      name: `hive-bot:${bot.id}:persona`,
+      order: 0,
+      text: bot.instructions,
+    })
+  }
+
+  /** 懒加载：第一次用到某个 Bot 时才起会话。 */
+  async ensureLive(bot) {
+    const existing = this.live.get(bot.id)
+    if (existing !== undefined) return existing
+    try {
+      return await this.adopt(bot)
+    } catch (error) {
+      this.log.warn('恢复会话失败，改开新会话：%s (%s)', bot.name, String(error))
+      bot.sessionId = `session-${randomUUID()}`
+      bot.updatedAt = Date.now()
+      this.sessionIds = undefined
+      this.store.save(this.state)
+      return await this.spawn(bot)
+    }
+  }
+
+  /**
+   * 给一个 Bot 投递消息，等它跑完这一轮，返回它说的话。
+   * @param {{botId:string, text:string, timeoutMs?:number}} input
+   */
+  async send(input) {
+    const bot = this.find(input.botId)
+    if (bot === undefined) throw new Error(`没有这个 Bot：${input.botId}（用 hive_bot_list 看现有 Bot）`)
+    const text = String(input.text ?? '').trim()
+    if (text === '') throw new Error('要发的内容不能为空')
+
+    const handle = await this.ensureLive(bot)
+    const agent = handle.agent
+    this.buffers.set(bot.sessionId, [])
+    const startedAt = Date.now()
+
+    agent.followup(createUserMessage({
+      content: [{ type: 'text', text }],
+      source: { kind: 'user' },
+    }))
+
+    const timeoutMs = input.timeoutMs ?? SEND_TIMEOUT_MS
+    const idle = agent.whenIdle().then(() => 'idle')
+    const raced = await Promise.race([
+      idle,
+      new Promise(resolve => { const timer = setTimeout(() => resolve('timeout'), timeoutMs); timer.unref?.() }),
+    ])
+
+    const parts = this.buffers.get(bot.sessionId) ?? []
+    bot.updatedAt = Date.now()
+    this.store.save(this.state)
+
+    return {
+      botId: bot.id,
+      name: bot.name,
+      reply: parts.join('\n\n').trim(),
+      settled: raced === 'idle',
+      elapsedMs: Date.now() - startedAt,
+    }
+  }
+
+  /** 删掉一个 Bot：先拆会话再落盘。 */
+  async remove(botId) {
+    const bot = this.find(botId)
+    if (bot === undefined) throw new Error(`没有这个 Bot：${botId}`)
+    const handle = this.live.get(bot.id)
+    if (handle !== undefined) {
+      this.live.delete(bot.id)
+      await handle.dispose()
+    }
+    this.state.bots = this.state.bots.filter(entry => entry.id !== bot.id)
+    this.sessionIds = undefined
+    this.store.save(this.state)
+    return bot
+  }
+
+  /** 插件卸载时收尾：所有会话拆掉、状态落盘。 */
+  async dispose() {
+    this.offEvent?.()
+    const handles = [...this.live.values()]
+    this.live.clear()
+    for (const handle of handles) {
+      try { await handle.dispose() } catch { /* 收尾失败不阻断卸载 */ }
+    }
+    this.store.flush()
+  }
+}

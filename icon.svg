@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>Hive</title>
+  <rect width="64" height="64" rx="14" fill="#12161F"/>
+  <path d="M32 11l9.5 5.5v11L32 33l-9.5-5.5v-11L32 11z" fill="none" stroke="#4C9AFF" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M22.5 27.5L32 33l9.5-5.5" stroke="#4C9AFF" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M32 33v11l-9.5 5.5v-11L32 33z" fill="none" stroke="#7BD88F" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M32 33l9.5 5.5v11L32 44V33z" fill="none" stroke="#F5C451" stroke-width="2.2" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,7 @@
+# Mounts the Hive host plugin. The Bot team lives in one row; further rows can be
+# inserted here later (IM adapters, client shell) without touching the profile.
+- insert:
+    - id: hive-bot
+      name: '@local/hive-bot'
+      config:
+        enabled: true
