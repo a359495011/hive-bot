@@ -35,16 +35,19 @@ export class BotStore {
   load() {
     mkdirSync(dirname(this.file), { recursive: true })
     mkdirSync(this.workspace, { recursive: true })
-    if (!existsSync(this.file)) return emptyState()
-    try {
-      const parsed = JSON.parse(readFileSync(this.file, 'utf8'))
-      if (!parsed || !Array.isArray(parsed.bots)) return emptyState()
-      return { version: VERSION, bots: parsed.bots }
-    } catch {
-      const broken = `${this.file}.broken-${Date.now()}`
-      try { renameSync(this.file, broken) } catch { /* 改名失败就忽略，反正回到空态 */ }
-      return emptyState()
+    this.state = this.state ?? undefined
+    let state = emptyState()
+    if (existsSync(this.file)) {
+      try {
+        const parsed = JSON.parse(readFileSync(this.file, 'utf8'))
+        if (parsed && Array.isArray(parsed.bots)) state = { version: VERSION, bots: parsed.bots, groups: parsed.groups ?? [], messages: parsed.messages ?? [], deliveries: parsed.deliveries ?? [] }
+      } catch {
+        const broken = `${this.file}.broken-${Date.now()}`
+        try { renameSync(this.file, broken) } catch { /* 改名失败就忽略，反正回到空态 */ }
+      }
     }
+    this.state = state
+    return state
   }
 
   /**

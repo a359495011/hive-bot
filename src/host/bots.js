@@ -172,6 +172,26 @@ export class BotManager {
   }
 
   /**
+   * 底层投递：只入队，不等对方跑完。群聊与转派都走这里。
+   * @param {object} bot - 目标 Bot 元数据。
+   * @param {{text:string, traceId?:string}} input
+   */
+  async deliver(bot, input) {
+    try {
+      const handle = await this.ensureLive(bot)
+      const text = String(input.text ?? '')
+      handle.agent.followup(createUserMessage({
+        content: [{ type: 'text', text }],
+        source: { kind: 'user' },
+      }))
+      return { delivered: true }
+    } catch (error) {
+      this.log.warn('投递失败：%s -> %s', bot.name, String(error))
+      return { delivered: false, error: String(error) }
+    }
+  }
+
+  /**
    * Bot 之间的转派：只入队，不等对方跑完。
    * @param {object} from - 发起方 Bot 元数据。
    * @param {{to:string, text:string}} input
@@ -183,12 +203,8 @@ export class BotManager {
     const text = String(input.text ?? '').trim()
     if (text === '') throw new Error('转派内容不能为空')
 
-    const handle = await this.ensureLive(target)
-    this.buffers.set(target.sessionId, [])
-    handle.agent.followup(createUserMessage({
-      content: [{ type: 'text', text: `[来自 ${from.name}] ${text}` }],
-      source: { kind: 'user' },
-    }))
+    const result = await this.deliver(target, { text: `[来自 ${from.name}] ${text}` })
+    if (!result.delivered) throw new Error(result.error ?? '投递失败')
     this.log.info('转派：%s -> %s', from.name, target.name)
     return { delivered: target.name, queued: true }
   }

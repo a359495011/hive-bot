@@ -1,0 +1,195 @@
+/**
+ * Hive 的群聊编排：一条消息怎么在一个群里被路由、去重、限跳、投递。
+ *
+ * 这是本项目的核心差异点——DSH 本身没有「群」「成员」「@」这些概念，
+ * 全部由这里定义；只借用官方的 followup 投递与 Agent 事件。
+ *
+ * @module @local/hive-bot/host/groups
+ */
+
+import { randomUUID } from 'node:crypto'
+
+/** 默认限流：单条消息最多被转几次，防止 Bot 互相 @ 形成风暴。 */
+const DEFAULT_MAX_HOPS = 3
+
+/** 从 "@小周 帮我看看" 里解析出被提到的名字。 */
+export function parseMentions(text, memberNames) {
+  const mentioned = []
+  for (const name of memberNames) {
+    if (text.includes(`@${name}`)) mentioned.push(name)
+  }
+  return mentioned
+}
+
+/**
+ * 路由决策：纯函数，可单测。
+ * 规则（v0.1）：被 @ 的人收；没人被 @ 时交给第一个成员（主干 Bot）；自己发的不回给自己。
+ */
+export function routeDecision({ text, members, fromBotName }) {
+  const accepted = members.filter(name => name !== fromBotName)
+  const mentioned = parseMentions(text, accepted)
+  if (mentioned.length > 0) return { targets: mentioned, reason: 'mention' }
+  if (accepted.length === 0) return { targets: [], reason: 'ignored' }
+  return { targets: [accepted[0]], reason: 'fallback-main' }
+}
+
+/**
+ * 群聊服务：群、消息、投递任务三张表，全部落在同一个 JSON 状态里。
+ */
+export class GroupService {
+  /**
+   * @param {import('./bots.js').BotManager} bots - Bot 管理器，负责真正的投递。
+   * @param {import('./store.js').BotStore} store - 状态存储。
+   * @param {object} options
+   * @param {number} [options.maxHops] - 单条消息最大跳数。
+   * @param {ReturnType<import('@deepseek-ai/cordis').Context['logger']>} log
+   */
+  constructor(bots, store, options, log) {
+    this.bots = bots
+    this.store = store
+    this.log = log
+    this.maxHops = options?.maxHops ?? DEFAULT_MAX_HOPS
+  }
+
+  /** 状态里补上群相关三张表（旧状态文件自动迁移）。 */
+  state() {
+    const state = this.store.state ?? this.store.load()
+    state.groups ??= []
+    state.messages ??= []
+    state.deliveries ??= []
+    return state
+  }
+
+  /** 建群。成员按名字解析成 botId。 */
+  create({ name, members }) {
+    const state = this.state()
+    const groupName = String(name ?? '').trim()
+    if (groupName === '') throw new Error('群名不能为空')
+    if (state.groups.some(group => group.name === groupName)) throw new Error(`已存在同名群：${groupName}`)
+
+    const resolved = []
+    for (const member of members ?? []) {
+      const bot = this.bots.find(member)
+      if (bot === undefined) throw new Error(`团队里没有这个 Bot：${member}`)
+      if (!resolved.includes(bot.id)) resolved.push(bot.id)
+    }
+    if (resolved.length === 0) throw new Error('群至少要有一个 Bot 成员')
+
+    const group = { id: `group-${randomUUID().slice(0, 8)}`, name: groupName, members: resolved, createdAt: Date.now() }
+    state.groups.push(group)
+    this.store.save(state)
+    return group
+  }
+
+  /** 列群（带成员名字，方便人看）。 */
+  list() {
+    return this.state().groups.map(group => ({
+      id: group.id,
+      name: group.name,
+      members: group.members.map(id => this.bots.find(id)?.name ?? id),
+      createdAt: group.createdAt,
+    }))
+  }
+
+  /** 按 id 或名字找群。 */
+  find(key) {
+    const state = this.state()
+    return state.groups.find(group => group.id === key || group.name === key)
+  }
+
+  /**
+   * 往群里发一条消息：解析 @ → 路由 → 生成投递任务（幂等）→ 真正投递。
+   * @param {{group:string, text:string, fromBot?:string}} input
+   */
+  async post(input) {
+    const state = this.state()
+    const group = this.find(input.group)
+    if (group === undefined) throw new Error(`没有这个群：${input.group}`)
+    const text = String(input.text ?? '').trim()
+    if (text === '') throw new Error('消息内容不能为空')
+
+    const fromBot = input.fromBot === undefined ? undefined : this.bots.find(input.fromBot)
+    if (input.fromBot !== undefined && fromBot === undefined) throw new Error(`团队里没有这个 Bot：${input.fromBot}`)
+
+    const memberNames = group.members.map(id => this.bots.find(id)?.name).filter(Boolean)
+    const decision = routeDecision({ text, members: memberNames, fromBotName: fromBot?.name })
+
+    const message = {
+      id: `msg-${randomUUID().slice(0, 10)}`,
+      groupId: group.id,
+      from: fromBot === undefined ? { kind: 'human' } : { kind: 'bot', botId: fromBot.id, name: fromBot.name },
+      text,
+      mentions: decision.targets,
+      route: decision.reason,
+      hops: fromBot === undefined ? 0 : 1,
+      traceId: `trace-${randomUUID().slice(0, 8)}`,
+      createdAt: Date.now(),
+    }
+
+    // 限跳：Bot 转 Bot 超过上限就只记录、不投递
+    if (message.hops > this.maxHops) {
+      message.route = 'dropped-by-hop-limit'
+      state.messages.push(message)
+      this.store.save(state)
+      this.log.warn('消息因超过最大跳数被丢弃：%s', message.id)
+      return { message, deliveries: [], note: `超过最大跳数 ${this.maxHops}，只记录不投递` }
+    }
+
+    state.messages.push(message)
+
+    const deliveries = []
+    for (const targetName of decision.targets) {
+      const bot = this.bots.find(targetName)
+      if (bot === undefined) continue
+
+      // 幂等：同一个 messageId + botId 只投一次
+      const key = `${message.id}:${bot.id}`
+      if (state.deliveries.some(task => task.key === key && task.state !== 'failed')) {
+        this.log.info('重复投递已拦下：%s', key)
+        continue
+      }
+
+      const task = {
+        id: `dlv-${randomUUID().slice(0, 8)}`,
+        key,
+        messageId: message.id,
+        groupId: group.id,
+        targetBotId: bot.id,
+        state: 'queued',
+        attempts: 0,
+        createdAt: Date.now(),
+      }
+      state.deliveries.push(task)
+      deliveries.push(task)
+
+      const relayed = await this.bots.deliver(bot, {
+        text: `[群 ${group.name}${message.from.kind === 'bot' ? ` / ${message.from.name}` : ''}] ${text}`,
+        traceId: message.traceId,
+      })
+      task.state = relayed.delivered ? 'delivered' : 'failed'
+      task.attempts += 1
+      task.settledAt = Date.now()
+      if (!relayed.delivered) task.error = relayed.error
+    }
+
+    this.store.save(state)
+    return { message, deliveries }
+  }
+
+  /** 群历史：最近 limit 条消息 + 投递状态。 */
+  history(groupKey, limit = 20) {
+    const state = this.state()
+    const group = this.find(groupKey)
+    if (group === undefined) throw new Error(`没有这个群：${groupKey}`)
+    const messages = state.messages
+      .filter(message => message.groupId === group.id)
+      .slice(-limit)
+      .map(message => ({
+        ...message,
+        deliveries: state.deliveries
+          .filter(task => task.messageId === message.id)
+          .map(task => ({ bot: this.bots.find(task.targetBotId)?.name ?? task.targetBotId, state: task.state })),
+      }))
+    return { group: { id: group.id, name: group.name }, messages }
+  }
+}

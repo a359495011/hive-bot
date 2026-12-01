@@ -13,6 +13,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import z from '@deepseek-ai/schemastery'
 import { BotStore } from './src/host/store.js'
 import { BotManager } from './src/host/bots.js'
+import { GroupService } from './src/host/groups.js'
 
 /** 包版本，出现在自检与日志里。 */
 const VERSION = '0.1.0'
@@ -51,6 +52,7 @@ export function apply(ctx, config = {}) {
   }
 
   const bots = new BotManager(ctx, store, defaults, log)
+  const groups = new GroupService(bots, store, { maxHops: 3 }, log)
   log.info('%s 已挂载 v%s：%d 个 Bot，默认路由 %s', brand, VERSION, bots.state.bots.length, JSON.stringify(defaults.model))
 
   // 插件卸载/宿主关闭时拆会话、落状态。
@@ -208,6 +210,148 @@ export function apply(ctx, config = {}) {
     async execute(args) {
       const bot = await bots.remove(args?.botId)
       return { removed: bot.name, sessionId: bot.sessionId }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_group_create',
+    description: `在 ${brand} 里建一个群聊房间：把若干 Bot 放进同一个房间，之后一条消息可以按 @ 路由给指定的人。`,
+    parameters: {
+      name: { type: 'string', required: true, description: '群名（唯一）。' },
+      members: {
+        type: 'array',
+        required: true,
+        items: { type: 'string' },
+        description: '成员 Bot 的名字或 id 列表，至少一个。',
+      },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          id: { type: 'string', required: true },
+          name: { type: 'string', required: true },
+          members: { type: 'array', required: true, items: { type: 'string' } },
+        },
+      },
+      render: textRender,
+    },
+    async execute(args) {
+      const group = groups.create(args ?? {})
+      return {
+        id: group.id,
+        name: group.name,
+        members: group.members.map(id => bots.find(id)?.name ?? id),
+      }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_group_list',
+    description: `列出 ${brand} 里的全部群聊房间及其成员。`,
+    parameters: {},
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          groups: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                id: { type: 'string', required: true },
+                name: { type: 'string', required: true },
+                members: { type: 'array', required: true, items: { type: 'string' } },
+                createdAt: { type: 'number', required: true },
+              },
+            },
+          },
+        },
+      },
+      render: textRender,
+    },
+    async execute() {
+      return { groups: groups.list() }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_group_post',
+    description: `往 ${brand} 的群里发一条消息。用「@名字」指定由谁接；没人被 @ 时交给群里第一个成员。`
+      + '投递是排队的：收件 Bot 正在跑别的任务时不会被打断，等它到回合边界才收到。',
+    parameters: {
+      group: { type: 'string', required: true, description: '群名或群 id。' },
+      text: { type: 'string', required: true, description: '消息内容，可用 @名字 指定收件人。' },
+      fromBot: { type: 'string', description: '以某个 Bot 的身份发言（省略则是人发的）。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          messageId: { type: 'string', required: true },
+          route: { type: 'string', required: true },
+          traceId: { type: 'string', required: true },
+          deliveries: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                bot: { type: 'string', required: true },
+                state: { type: 'string', required: true },
+              },
+            },
+          },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }],
+    },
+    async execute(args) {
+      const result = await groups.post(args ?? {})
+      return {
+        messageId: result.message.id,
+        route: result.message.route,
+        traceId: result.message.traceId,
+        deliveries: result.deliveries.map(task => ({
+          bot: bots.find(task.targetBotId)?.name ?? task.targetBotId,
+          state: task.state,
+        })),
+      }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_group_log',
+    description: `看 ${brand} 某个群最近的聊天记录与每条消息的投递结果。`,
+    parameters: {
+      group: { type: 'string', required: true, description: '群名或群 id。' },
+      limit: { type: 'number', description: '最多返回多少条，默认 20。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          group: { type: 'string', required: true },
+          log: { type: 'string', required: true },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: value.log }],
+    },
+    async execute(args) {
+      const result = groups.history(args?.group, args?.limit ?? 20)
+      const lines = result.messages.map(message => {
+        const who = message.from.kind === 'bot' ? message.from.name : '人'
+        const deliveries = message.deliveries.map(task => `${task.bot}:${task.state}`).join(' ')
+        return `[${who}] ${message.text}  → ${deliveries || '无投递'}`
+      })
+      return { group: result.group.name, log: lines.join('\n') || '（还没有消息）' }
     },
   }))
 }
