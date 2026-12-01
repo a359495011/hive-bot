@@ -233,3 +233,42 @@ queue.status（9 个 Bot 合计）：
 | 返回值含 `error: undefined` → 工具输出校验失败 | 条件展开，仅在定义时带该字段 |
 | `hive_send` 输出 schema 未声明 `state`/`error` | 补齐声明并把 `state` + 耗时放进 render |
 | orphan 池无限增长 | 启动 GC，保留最近 200 条并记日志 |
+
+---
+
+## G. 结项记录：监控与交接（2026-12-01 21:11）
+
+### 监控（两道防线）
+
+| 层 | 频率 | 内容 | 出口 |
+|---|---|---|---|
+| 插件内看门狗 | **60 秒** | `guard-paused`（回合被守卫拒批）、`inflight-stuck`（发出 2 分钟未进回合）、`queue-backlog`（单 Bot 待投 >20） | `hive_alerts`（同类 5 分钟去重，最多留 50 条） |
+| DSH 定时任务 | **5 分钟** | 调 `hive_alerts`，无告警只回「巡检正常」，有告警逐条列出 | 推送到主会话 |
+
+定时任务 id：`schedule-2b1bcb02-d922-418b-891d-948ed201c141`（只读，不改队列/Bot）。
+
+### 交接必读（红字）
+
+> 单聊走**旁路 bypass**：同时绕过节流与单飞。回复对齐**完全依赖 `replyQueue` 的回合 FIFO**。
+> 任何改动只要破坏「入队顺序 == 回合顺序 == 等待者顺序」，就会出现串话（问 A 返回 B）。
+> 相关函数：`bots.js` 的 `awaitReply` / `onTurnEnd` / `dropReplyWaiter`。
+
+### v1.0 基线清单
+
+| 层 | 内容 |
+|---|---|
+| 调度内核 | 三级优先级 + 老化 15s + 配额 + 单飞 + 合并 + 节流 + 两档超时（60s/600s）+ 死信 + orphan GC + 取消 |
+| 统一入口 | 单聊 / 群聊 / 转派 / 工作流节点全部入队（`hive_call` 例外：天然同步阻塞） |
+| 编排 | 群聊 @ 路由 / `[PASS]` / Bot 互投 / `hive_call` 环检测 / 工作流 DAG |
+| 守卫 | 步边界（连续 3 步全错）+ 步内（连续 4 次失败 / 重复 3 次），零误杀 |
+| 接口 | RPC 契约 v1（11 方法 / 固定错误码 / 分页 / 幂等）+ 31 个工具 |
+| 交付 | 角色管理（含热替换人格）+ 资产包导入导出（幂等）+ 统计基线清零 |
+| 文档 | ARCHITECTURE / BENCHMARK / RPC / ARCH / ACCEPTANCE / STRATEGY / DSBOT-ANALYSIS / DSBOT-INTERNALS |
+| 标签 | `v0.1.0-orchestration`、`v1.0-queue-bypass` |
+
+### 仍然已知的短板
+
+1. `hive_call` 未入队（同步阻塞语义所需，暂时保留）；
+2. 群消息表 `messages`/`deliveries` 无界增长（未裁）；
+3. 进程强杀仍会产生 orphan（有 GC，但没有优雅交接）；
+4. 客户端面板未做 —— 一切交互仍靠工具调用。
