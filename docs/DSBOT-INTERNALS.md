@@ -121,3 +121,87 @@ agent.followup(message, { idempotencyKey: deliveryKey })
 3. 排队粒度从「消息」升级到「工作项」（改动大，等 UI 之后再评估）。
 
 另：他们把「让出回合」做成 `pre-step → 空 messages`，我们迟早也需要这个能力（比如 Bot 被叫停但不想丢掉已排队的活）。
+
+---
+
+# 第二轮深挖（`roster / turns / groups / bot-tasks`）
+
+## 十、四个模块都是 `install(rt)` 闭包
+
+`roster.js`(76KB)、`turns.js`(104KB)、`groups.js`(204KB)、`bot-tasks.js`(186KB) 都只导出一个 `install(rt)`——
+所有能力挂在一个运行时对象上，**没有可单测的纯函数边界**（少数工具函数除外）。
+这是它能塞进 500KB 编排逻辑的代价：耦合换体积。
+
+我们反过来：`TurnQueue` / `GroupService` / `WorkflowRunner` 都是独立类，纯函数（路由、拓扑、环检测）单独导出。
+
+## 十一、机制一：失控守卫（我们发现的最有价值的一条）
+
+`turns.js:922-983` 维护一个 per-session guard：
+
+```
+guard = {
+  consecutiveErrorSteps,   // 连续「整步全是错误」的步数
+  stepTotal, stepErrors,   // 本步工具调用数 / 失败数
+  recentCalls,             // 最近的调用，用来发现「重复相同调用」和「2 步循环」
+  pendingArgs,
+}
+```
+
+判定：某一步的工具调用**全部失败** → `consecutiveErrorSteps += 1`；
+达到阈值 → 抛 `TURN_PAUSED_LOOP`，同时告诉模型：
+
+> `Paused after ${count} consecutive tool-error steps. Reply with guidance or click Continue`
+
+还有 `TURN_PAUSED_SWITCH_LIMIT`——**自动切模型次数超限也暂停**。
+
+**我们缺这个。** 我们只有「任务级 attempts ≤ 4」，没有「单回合内的失败步数守卫」，
+所以一个 Bot 可能在一个回合里疯狂重试同一个坏工具，烧完额度才停。
+
+## 十二、机制二：群聊里的 `[PASS]`（可以主动闭嘴）
+
+```js
+const ROOM_REPLY = 'Reply with your message for the group, no name prefix: '
+  + 'in a discussion, one or two short messages. ...'
+const ROOM_REPLY_COMPACT = 'Reply for the group (no name prefix; [PASS] to stay silent).'
+
+export const isPass = text => text === '' || /^\s*[[【(（]\s*pass\s*[\]】)）]|^\s*pass\s*[.。!！]?\s*$/i.test(text)
+```
+
+也就是说：**群里被点到名的 Bot，可以选择不接话**，用 `[PASS]` 表示。
+
+**我们缺这个。** 我们的兜底规则是「没人被 @ 就交给第一个成员」——它必须说话，
+哪怕这句话毫无价值。多人群聊里这会变成噪音。
+
+## 十三、机制三：群回复的提示词契约
+
+```
+Reply with your message for the group, no name prefix
+in a discussion, one or two short messages
+```
+
+三个约束都写进 prompt：**不带名字前缀**（他们有 `stripOwnName` 兜底）、**一两句短消息**、**讨论语气**。
+
+我们的 `hive_group_post` 只把 `[群 名称]` 前缀拼进正文，没有对「怎么回」做任何约束，
+所以 Bot 容易写出带自我署名的长段落。
+
+## 十四、其它值得记的细节
+
+| 机制 | 位置 | 说明 |
+|---|---|---|
+| `stripOwnName(name, text)` | groups.js:132 | 模型爱在开头写「BotA: 」，用正则剥掉 |
+| `room.seq` 单调递增 | groups.js:575 | 移动端靠它判断消息是否过期 |
+| 链式锚点 | groups.js:840 | 「连续 Bot→Bot 委派轮次」共享一个锚，避免无限接力 |
+| `BLOCKING_CODES` | turns.js:20 | 凭据/额度类错误**直接阻塞回合**，不重试（`MISSING_CREDENTIAL`、`ACCOUNT_QUOTA`…） |
+| `HANDOFF_ACK` / `LATE_ANSWER` / `isSilentTurnText` | 共享常量 | 有一套「静默回合 / 迟到回答 / 交接确认」的文本约定 |
+
+## 十五、我们该抄的三条（行为层面，不抄代码）
+
+1. **单回合失控守卫**：一步全错 → 计数；连续 N 步 → 暂停并请人介入。比任务级重试更早止损。
+2. **群聊 `[PASS]`**：给被点到名的 Bot 一个「不接话」的合法出口，减少噪音。
+3. **群回复契约**：把「不带名字前缀 / 一两句话 / 讨论语气」写进注入的提示词，而不是靠模型自觉。
+
+## 十六、我们不跟的
+
+- `install(rt)` 闭包式架构（牺牲可测性换体积）；
+- 8 平台 IM 适配、内置浏览器/电脑控制、插件 SDK（见 `docs/BENCHMARK.md` C 段）；
+- `BLOCKING_CODES` 那一长串平台特定错误码——我们只需 `unreachable` / `stalled` / `fatal` 三档。
