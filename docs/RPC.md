@@ -90,9 +90,11 @@
 
 #### `queue.retry`
 - 入参：`{ taskId, idempotencyKey }`
-- 返回：`{ taskId, state }`
+- 返回：`{ taskId, state: 'queued' }`
 - 错误：`NOT_FOUND`（任务或对应 Bot 不存在）
-- 副作用：移出 orphan 池 → 入队 → 立即尝试投递；`attempts` 归零、超时窗口重置
+- 副作用：移出 orphan 池 → **回队列队尾**；`attempts` 归零、超时窗口重置。
+- **不在这里投递**：出队由正常调度决定（空闲时的 pump / 回合边界），
+  `retry` 自己不发消息——否则会绕过单飞与节流。
 
 #### `queue.discard`
 - 入参：`{ taskId, reason?, idempotencyKey }`

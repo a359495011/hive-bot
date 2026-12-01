@@ -163,7 +163,11 @@ export class TurnQueue {
     }
   }
 
-  /** orphan → 重新入队。 */
+  /**
+   * orphan → 回队列**队尾**。
+   * 不在这里投递：出队必须由正常调度决定（回合边界前的 pump / 空闲时的清扫），
+   * 否则「重试」就绕过了单飞与节流。
+   */
   retry(taskId) {
     const state = this.state()
     const task = state.orphans.find(entry => entry.id === taskId || entry.key === taskId)
@@ -180,10 +184,10 @@ export class TurnQueue {
     delete task.orphanedAt
     task.requeuedAt = Date.now()
     state.queue.push(task)
+    // 放队尾；是否立刻出队由 pump 按空闲/单飞/节流自行判断，这里不主动触发
     this.bucket(bot.id).push(task)
     this.store.save(state)
-    this.log.info('orphan 重新入队：%s -> %s', taskId, bot.name)
-    void this.pump(bot)
+    this.log.info('orphan 回队列队尾：%s -> %s（等回合边界出队）', taskId, bot.name)
     return { taskId: task.id, state: task.state }
   }
 
