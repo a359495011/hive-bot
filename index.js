@@ -180,11 +180,10 @@ export function apply(ctx, config = {}) {
   }
   const webServer = ctx.get('webServer')
   /** 路由注册结果：诊断用（hive_diag 读取）。 */
-  let routeStatus = 'no-webserver'
-  if (webServer !== undefined && typeof webServer.register === 'function') {
-    routeStatus = 'registering'
+  let routeStatus = webServer !== undefined ? 'registering' : 'pending-webserver'
+  const registerRoute = server => {
     try {
-      ctx.effect(() => webServer.register({
+      ctx.effect(() => server.register({
         kind: 'prefix',
         path: '/hive',
         handler: (req, res) => {
@@ -209,8 +208,14 @@ export function apply(ctx, config = {}) {
       routeStatus = 'error: ' + String(error)
       log.warn('状态路由注册失败：%s', String(error))
     }
+  }
+
+  if (webServer !== undefined) {
+    registerRoute(webServer)
   } else {
-    log.info('宿主没有 webServer 服务，面板数据路由未注册（仅面板骨架可用）')
+    // 插件可能先于 webServer 加载：等它出现再注册，而不是直接放弃
+    ctx.inject(['webServer'], inner => registerRoute(inner.webServer))
+    log.info('webServer 尚未就绪，已排队等它出现后注册状态路由')
   }
 
   // 优雅停机：收到终止信号先落盘，再让宿主继续自己的退出流程。
