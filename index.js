@@ -312,8 +312,14 @@ export function apply(ctx, config = {}) {
       },
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }],
     },
-    async execute(args) {
-      const result = await groups.post(args ?? {})
+    async execute(args, exec) {
+      // 谁调的这条工具？Bot 自己调时按会话反查身份，不让模型自报家门。
+      const caller = exec?.agent === undefined ? undefined : bots.findBySession(exec.agent.id)
+      const input = {
+        ...(args ?? {}),
+        ...(args?.fromBot === undefined && caller !== undefined ? { fromBot: caller.name } : {}),
+      }
+      const result = await groups.post(input)
       return {
         messageId: result.message.id,
         route: result.message.route,

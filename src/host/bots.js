@@ -86,6 +86,12 @@ export class BotManager {
     return this.state.bots.find(bot => bot.id === botId || bot.name === botId)
   }
 
+  /** 按会话 id 反查 Bot —— 用来判定「这次工具调用是哪个 Bot 发起的」。 */
+  findBySession(sessionId) {
+    if (typeof sessionId !== 'string') return undefined
+    return this.state.bots.find(bot => bot.sessionId === sessionId)
+  }
+
   /**
    * 建一个 Bot：分配 session、注册人格段落、落盘。
    * @param {{name:string, instructions?:string, provider?:string, model?:string}} input
