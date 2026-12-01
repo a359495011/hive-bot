@@ -541,6 +541,156 @@ export function apply(ctx, config = {}) {
   }))
 
   ctx.tools.register(defineTool({
+    name: 'hive_bot_update',
+    description: `改 ${brand} 里某个 Bot 的名字、人格指令、模型路由或标签。会话已起时人格立即替换，不用重建 Bot。`,
+    parameters: {
+      botId: { type: 'string', required: true, description: 'Bot 的 id 或当前名字。' },
+      name: { type: 'string', description: '新名字（不能与现有重名）。' },
+      instructions: { type: 'string', description: '新的人格指令。' },
+      provider: { type: 'string', description: '新模型 provider。' },
+      model: { type: 'string', description: '新模型 id。' },
+      tags: { type: 'array', items: { type: 'string' }, description: '分组标签，整体替换。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          id: { type: 'string', required: true },
+          name: { type: 'string', required: true },
+          instructions: { type: 'string', required: true },
+          tags: { type: 'array', required: true, items: { type: 'string' } },
+        },
+      },
+      render: textRender,
+    },
+    async execute(args) {
+      const bot = bots.update(args?.botId, {
+        ...args?.name === undefined ? {} : { name: args.name },
+        ...args?.instructions === undefined ? {} : { instructions: args.instructions },
+        ...args?.provider === undefined ? {} : { provider: args.provider },
+        ...args?.model === undefined ? {} : { model: args.model },
+        ...args?.tags === undefined ? {} : { tags: args.tags },
+      })
+      return { id: bot.id, name: bot.name, instructions: bot.instructions, tags: bot.tags ?? [] }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_team_export',
+    description: `把 ${brand} 的团队导出成一个资产包（JSON 字符串）：Bot 名字/人格/模型/标签 + 群与成员。**不含任何密钥**。`,
+    parameters: {},
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          schemaVersion: { type: 'number', required: true },
+          botCount: { type: 'number', required: true },
+          groupCount: { type: 'number', required: true },
+          json: { type: 'string', required: true },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: `已导出 ${value.botCount} 个 Bot、${value.groupCount} 个群（schemaVersion=${value.schemaVersion}）` }],
+    },
+    async execute() {
+      const pack = {
+        schemaVersion: 0,
+        meta: { name: brand, exportedAt: Date.now(), exportedBy: 'hive-bot' },
+        bots: bots.state.bots.map(bot => ({
+          name: bot.name,
+          instructions: bot.instructions,
+          model: bots.modelOf(bot),
+          tags: bot.tags ?? [],
+        })),
+        groups: groups.list().map(group => ({ name: group.name, members: group.members })),
+      }
+      return {
+        schemaVersion: pack.schemaVersion,
+        botCount: pack.bots.length,
+        groupCount: pack.groups.length,
+        json: JSON.stringify(pack, null, 2),
+      }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_team_import',
+    description: `导入 ${brand} 团队资产包。按名字幂等：已存在的 Bot/群跳过不重建。dryRun=true 时只校验不落库。`,
+    parameters: {
+      json: { type: 'string', required: true, description: '资产包 JSON 字符串（hive_team_export 的输出）。' },
+      dryRun: { type: 'boolean', description: 'true 只校验，不建 Bot。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          createdBots: { type: 'number', required: true },
+          createdGroups: { type: 'number', required: true },
+          skipped: { type: 'number', required: true },
+          errors: { type: 'array', required: true, items: { type: 'string' } },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: `新建 Bot ${value.createdBots}、群 ${value.createdGroups}，跳过 ${value.skipped}` +
+          (value.errors.length === 0 ? '' : `；错误：${value.errors.join('；')}`),
+      }],
+    },
+    async execute(args) {
+      let pack
+      try {
+        pack = JSON.parse(String(args?.json ?? ''))
+      } catch {
+        return { createdBots: 0, createdGroups: 0, skipped: 0, errors: ['json 解析失败'] }
+      }
+      const errors = []
+      let createdBots = 0
+      let createdGroups = 0
+      let skipped = 0
+
+      if (pack?.schemaVersion !== 0) errors.push(`不支持的 schemaVersion：${pack?.schemaVersion}`)
+      const dryRun = args?.dryRun === true
+      const botList = Array.isArray(pack?.bots) ? pack.bots : []
+      const groupList = Array.isArray(pack?.groups) ? pack.groups : []
+
+      for (const entry of botList) {
+        if (typeof entry?.name !== 'string' || entry.name.trim() === '') { errors.push('有一条 Bot 缺名字'); continue }
+        if (bots.find(entry.name) !== undefined) { skipped += 1; continue }
+        if (dryRun) { createdBots += 1; continue }
+        try {
+          await bots.create({
+            name: entry.name,
+            ...entry.instructions === undefined ? {} : { instructions: entry.instructions },
+            ...entry.model?.provider === undefined ? {} : { provider: entry.model.provider },
+            ...entry.model?.model === undefined ? {} : { model: entry.model.model },
+          })
+          if (Array.isArray(entry.tags)) bots.update(entry.name, { tags: entry.tags })
+          createdBots += 1
+        } catch (error) {
+          errors.push(`${entry.name}：${String(error)}`)
+        }
+      }
+
+      for (const entry of groupList) {
+        if (typeof entry?.name !== 'string') { errors.push('有一条群缺名字'); continue }
+        const exists = groups.list().some(group => group.name === entry.name)
+        if (exists) { skipped += 1; continue }
+        if (dryRun) { createdGroups += 1; continue }
+        try {
+          groups.create({ name: entry.name, members: Array.isArray(entry.members) ? entry.members : [] })
+          createdGroups += 1
+        } catch (error) {
+          errors.push(`${entry.name}：${String(error)}`)
+        }
+      }
+
+      return { createdBots, createdGroups, skipped, errors }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
     name: 'hive_call',
     description: `让一个 Bot 调用另一个 Bot 并**等结果**。建等待边前做环检测：会形成「互相等待」时直接拒绝，不让两个 Bot 卡死。`,
     parameters: {

@@ -47,6 +47,8 @@ export class BotManager {
     this.live = new Map()
     /** @type {Map<string, string[]>} sessionId -> 本轮 assistant 文本片段 */
     this.buffers = new Map()
+    /** @type {Map<string, () => void>} botId -> 人格段落卸载函数 */
+    this.personaDisposers = new Map()
 
     // 回复采集：只认自己 Bot 的会话，按 assistant/message 累积，回合开始清空。
     this.offEvent = ctx.on('session/event', (session, event) => {
@@ -76,6 +78,7 @@ export class BotManager {
       id: bot.id,
       name: bot.name,
       instructions: bot.instructions ?? '',
+      tags: bot.tags ?? [],
       model: this.modelOf(bot),
       status: this.statusOf(bot),
       online: bot.offline !== true,
@@ -125,6 +128,50 @@ export class BotManager {
     const bot = this.find(botId)
     if (bot === undefined) throw new Error(`没有这个 Bot：${botId}`)
     bot.offline = !online
+    bot.updatedAt = Date.now()
+    this.store.save(this.state)
+    return bot
+  }
+
+  /**
+   * 改一个 Bot 的名字 / 人格 / 模型 / 标签。
+   * 若会话已起，人格段落会被替换（先卸旧再装新），不用重建 Bot。
+   * @param {string} botId
+   * @param {{name?:string, instructions?:string, provider?:string, model?:string, tags?:string[]}} patch
+   */
+  update(botId, patch = {}) {
+    const bot = this.find(botId)
+    if (bot === undefined) throw new Error(`没有这个 Bot：${botId}`)
+
+    if (patch.name !== undefined) {
+      const name = String(patch.name).trim()
+      if (name === '') throw new Error('Bot 名字不能为空')
+      const clash = this.state.bots.find(other => other.id !== bot.id && other.name === name)
+      if (clash !== undefined) throw new Error(`已存在同名 Bot：${name}`)
+      bot.name = name
+    }
+    if (patch.instructions !== undefined) {
+      const text = String(patch.instructions).trim()
+      if (text === '') throw new Error('人格指令不能为空')
+      bot.instructions = text
+      // 会话已起：换掉作用域里的人格段落，下一回合即生效
+      const handle = this.live.get(bot.id)
+      if (handle !== undefined) {
+        this.personaDisposers.get(bot.id)?.()
+        this.personaDisposers.delete(bot.id)
+        this.installPersona(handle.agent.ctx, bot)
+      }
+    }
+    if (patch.provider !== undefined || patch.model !== undefined) {
+      bot.model = {
+        ...this.modelOf(bot),
+        ...patch.provider === undefined ? {} : { provider: patch.provider },
+        ...patch.model === undefined ? {} : { model: patch.model },
+      }
+    }
+    if (patch.tags !== undefined) {
+      bot.tags = [...new Set(patch.tags.map(tag => String(tag).trim()).filter(Boolean))]
+    }
     bot.updatedAt = Date.now()
     this.store.save(this.state)
     return bot
@@ -187,11 +234,12 @@ export class BotManager {
 
   /** 把人格指令注册成 Agent 作用域的 prompt 段落，并给它一个转派工具。 */
   installPersona(agentCtx, bot) {
-    agentCtx.systemPrompt.section({
+    const dispose = agentCtx.systemPrompt.section({
       name: `hive-bot:${bot.id}:persona`,
       order: 0,
       text: bot.instructions,
     })
+    this.personaDisposers.set(bot.id, dispose)
 
     agentCtx.tools.register(defineTool({
       name: 'hive_message',
