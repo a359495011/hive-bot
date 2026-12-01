@@ -33,7 +33,8 @@ export const Config = z.object({
   defaultModel: z.string().description('新 Bot 的默认 model；留空则跟随 DSH 默认模型'),
   stalledTimeoutMs: z.number().default(600000).description('可达但无进展多久判 stalled（毫秒）'),
   unreachableTimeoutMs: z.number().default(60000).description('不可达多久判 unreachable（毫秒）'),
-  agingStepMs: z.number().default(1000).description('老化步长：每等这么久有效优先级提升一档'),
+  agingStepMs: z.number().default(15000).description('老化步长：每等这么久有效优先级提升一档'),
+  quotaEvery: z.number().default(2).description('每出队这么多次，强制服务一次低优先级任务'),
   allowPriorityInversion: z.boolean().default(false).description('允许低档老化越过 foreground（会破坏 FG 最先出队的口径）'),
 })
 
@@ -61,6 +62,7 @@ export function apply(ctx, config = {}) {
   const bots = new BotManager(ctx, store, defaults, log)
   const queue = new TurnQueue(bots, store, {
     maxPerBot: 50,
+    quotaEvery: config.quotaEvery,
     mergeThreshold: 3,
     throttlePerMinute: 6,
     stalledMs: config.stalledTimeoutMs,
@@ -416,6 +418,7 @@ export function apply(ctx, config = {}) {
                 settled: { type: 'number', required: true },
                 merged: { type: 'number', required: true },
                 discarded: { type: 'number', required: true },
+                cancelled: { type: 'number', required: true },
               },
             },
           },
@@ -690,6 +693,76 @@ export function apply(ctx, config = {}) {
       }
 
       return { createdBots, createdGroups, skipped, errors }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_task_cancel',
+    description: `取消 ${brand} 队列里的一条任务。queued 立即取消不再执行；已发给 Bot 的（inflight）只记录取消意图，不抢占运行中的回合。`,
+    parameters: {
+      taskId: { type: 'string', required: true, description: '任务 id 或 key。' },
+      reason: { type: 'string', description: '取消原因，默认 manual。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          taskId: { type: 'string', required: true },
+          state: { type: 'string', required: true },
+          was: { type: 'string', required: true },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: `${value.taskId} → ${value.state}（原状态 ${value.was}）` }],
+    },
+    async execute(args) {
+      const r = queue.cancel(args?.taskId, args?.reason)
+      return { taskId: String(r.taskId), state: String(r.state), was: String(r.was) }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_dead_letters',
+    description: `死信队列：列出 ${brand} 里 failed / discarded 的任务，含错误、尝试次数、重试次数与时间，游标分页。`,
+    parameters: {
+      limit: { type: 'number', description: '每页条数，默认 20，上限 100。' },
+      cursor: { type: 'string', description: '上一页返回的 nextCursor。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          total: { type: 'number', required: true },
+          nextCursor: { type: 'string' },
+          items: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                taskId: { type: 'string', required: true },
+                bot: { type: 'string', required: true },
+                state: { type: 'string', required: true },
+                error: { type: 'string' },
+                attempts: { type: 'number', required: true },
+                retries: { type: 'number', required: true },
+                messageId: { type: 'string' },
+                traceId: { type: 'string' },
+                text: { type: 'string', required: true },
+                firstSeen: { type: 'number' },
+                lastSeen: { type: 'number' },
+              },
+            },
+          },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify({ total: value.total, items: value.items }, null, 2) }],
+    },
+    async execute(args) {
+      const page = queue.deadLetters({ limit: args?.limit, cursor: args?.cursor })
+      return { total: page.total, items: page.items, ...page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor } }
     },
   }))
 

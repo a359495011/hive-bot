@@ -28,6 +28,7 @@ export const TaskState = {
   FAILED: 'failed',
   ORPHAN: 'orphan',
   MERGED: 'merged',
+  CANCELLED: 'cancelled',
 }
 
 const SECOND = 1000
@@ -54,7 +55,7 @@ export const PRIORITY_RANK = { foreground: 0, interactive: 1, background: 2 }
 const AGING_MS = 15 * SECOND
 
 /** 每出队这么多次，强制服务一条 background（配额，防低档饿死）。 */
-const QUOTA_EVERY = 2
+const QUOTA_EVERY = 2   // 默认值；实际用 options.quotaEvery 覆盖
 
 /**
  * 每个 Bot 一条队列的投递调度器。
@@ -84,6 +85,7 @@ export class TurnQueue {
     this.stalledMs = options?.stalledMs ?? STALLED_MS
     this.unreachableMs = options?.unreachableMs ?? UNREACHABLE_MS
     this.agingMs = options?.agingMs ?? AGING_MS
+    this.quotaEvery = options?.quotaEvery ?? QUOTA_EVERY
     /** true 时低档老化可越过 foreground（会破坏「FG 必须最先」的验收口径） */
     this.allowPriorityInversion = options?.allowPriorityInversion === true
 
@@ -160,7 +162,7 @@ export class TurnQueue {
     const rows = new Map()
     const touch = (botId) => {
       const name = this.bots.find(botId)?.name ?? botId
-      if (!rows.has(name)) rows.set(name, { bot: name, pending: 0, inflight: 0, delivered: 0, failed: 0, orphan: 0, settled: 0, merged: 0, discarded: 0 })
+      if (!rows.has(name)) rows.set(name, { bot: name, pending: 0, inflight: 0, delivered: 0, failed: 0, orphan: 0, settled: 0, merged: 0, discarded: 0, cancelled: 0 })
       return rows.get(name)
     }
     for (const task of [...state.queue, ...state.history]) {
@@ -173,12 +175,78 @@ export class TurnQueue {
       else if (task.state === TaskState.SETTLED) row.settled += 1
       else if (task.state === TaskState.MERGED) row.merged += 1
       else if (task.state === TaskState.DISCARDED) row.discarded += 1
+      else if (task.state === TaskState.CANCELLED) row.cancelled += 1
     }
     for (const task of state.orphans) {
       if (task.state === TaskState.DISCARDED) touch(task.botId).discarded += 1
       else touch(task.botId).orphan += 1
     }
     return [...rows.values()]
+  }
+
+  /**
+   * 取消一条任务。
+   * - queued：立即移出队列，状态置 cancelled，不再执行；
+   * - inflight（已发给 Bot）：V1 不做抢占，只记录取消意图，等它这一轮跑完自然收尾。
+   * @param {string} taskId
+   * @param {string} [reason]
+   */
+  cancel(taskId, reason) {
+    const state = this.state()
+    const live = state.queue.find(task => task.id === taskId || task.key === taskId)
+    if (live === undefined) {
+      const gone = [...state.orphans, ...state.history].find(task => task.id === taskId || task.key === taskId)
+      if (gone === undefined) throw new Error(`没有这条任务：${taskId}`)
+      throw new Error(`任务已是终态（${gone.state}），不能取消`)
+    }
+    if (live.state === TaskState.CANCELLED) return { taskId: live.id, state: live.state, was: 'cancelled' }
+
+    if (live.state === TaskState.INFLIGHT) {
+      live.cancelRequestedAt = Date.now()
+      live.cancelReason = reason ?? 'manual'
+      this.store.save(state)
+      this.log.warn('已记录取消意图（不抢占运行中回合）：%s', taskId)
+      return { taskId: live.id, state: live.state, was: 'cooperative' }
+    }
+
+    const was = live.state
+    live.state = TaskState.CANCELLED
+    live.cancelledAt = Date.now()
+    live.cancelReason = reason ?? 'manual'
+    this.queues.set(live.botId, this.bucket(live.botId).filter(task => task.id !== live.id))
+    this.store.save(state)
+    this.log.info('任务已取消：%s（原状态 %s）', taskId, was)
+    return { taskId: live.id, state: live.state, was }
+  }
+
+  /**
+   * 死信列表：discarded / failed 的任务，带原因与重试次数（可翻页）。
+   * 这就是「死信队列」的查询入口——没有它，死信只是内存里的一个状态值。
+   */
+  deadLetters(page = {}) {
+    const state = this.state()
+    const limit = Math.min(Math.max(page.limit ?? 20, 1), 100)
+    const offset = Number.isFinite(Number(page.cursor)) ? Number(page.cursor) : 0
+    const all = [...state.queue, ...state.history, ...state.orphans]
+      .filter(task => task.state === TaskState.DISCARDED || task.state === TaskState.FAILED)
+    const slice = all.slice(offset, offset + limit)
+    return {
+      items: slice.map(task => ({
+        taskId: task.id,
+        bot: this.bots.find(task.botId)?.name ?? task.botId,
+        state: task.state,
+        error: task.error,
+        attempts: task.attempts,
+        retries: task.retries ?? 0,
+        messageId: task.messageId,
+        traceId: task.traceId,
+        text: (task.text ?? '').slice(0, 120),
+        firstSeen: task.createdAt,
+        lastSeen: task.timedOutAt ?? task.discardedAt ?? task.settledAt ?? task.createdAt,
+      })),
+      nextCursor: offset + limit < all.length ? String(offset + limit) : undefined,
+      total: all.length,
+    }
   }
 
   /** 7'. orphan 明细：支持游标分页，不到底不返回全部。 */
@@ -311,7 +379,7 @@ export class TurnQueue {
     if (ready.length === 0) return undefined
     const pool = ready
 
-    if (this.dequeueCount % QUOTA_EVERY === 0) {
+    if (this.dequeueCount % this.quotaEvery === 0) {
       const lowTier = pool
         .filter(task => (task.priority ?? 'interactive') !== 'foreground')
         .sort(byRank)[0]
