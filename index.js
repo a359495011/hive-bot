@@ -181,12 +181,23 @@ export function apply(ctx, config = {}) {
   const webServer = ctx.get('webServer')
   if (webServer !== undefined && typeof webServer.register === 'function') {
     ctx.effect(() => webServer.register({
-      name: 'hive-status',
-      path: '/hive/status',
-      exact: true,
-      resource: () => new Response(JSON.stringify(statusPayload()), {
-        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-      }),
+      kind: 'prefix',
+      path: '/hive',
+      handler: (req, res) => {
+        try {
+          if ((req.method ?? 'GET') !== 'GET') {
+            res.writeHead(405, { allow: 'GET', 'content-type': 'application/json; charset=utf-8' })
+            res.end(JSON.stringify({ error: 'method-not-allowed' }))
+            return
+          }
+          const body = JSON.stringify(statusPayload())
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+          res.end(body)
+        } catch (error) {
+          res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ error: 'internal', message: String(error) }))
+        }
+      },
     }))
     log.info('Hive 状态路由已注册：GET /hive/status')
   } else {
