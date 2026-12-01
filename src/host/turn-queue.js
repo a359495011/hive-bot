@@ -46,6 +46,9 @@ const MAX_ATTEMPTS = 4
 /** 三档优先级：数字越小越先出队（对齐 DS Bot 的 foreground/interactive/background）。 */
 export const PRIORITY_RANK = { foreground: 0, interactive: 1, background: 2 }
 
+/** 老化步长：每等这么久，有效优先级提升一档（防饿死）。 */
+const AGING_MS = 60 * SECOND
+
 /**
  * 每个 Bot 一条队列的投递调度器。
  */
@@ -245,6 +248,17 @@ export class TurnQueue {
     return `${messageId}:${botId}`
   }
 
+  /**
+   * 有效优先级 = 基础档位 − 已等待的档数（老化）。
+   * 每等 AGING_MS 就提升一档，最高到 foreground——这样持续的高优先级负载
+   * 也不会把低优先级任务饿死。
+   */
+  effectiveRank(task, now = Date.now()) {
+    const base = PRIORITY_RANK[task.priority ?? 'interactive'] ?? 1
+    const aged = Math.floor((now - (task.enqueuedFor ?? task.createdAt)) / AGING_MS)
+    return Math.max(0, base - aged)
+  }
+
   hasKey(messageId, botId) {
     return this.state().queue.some(task => task.key === this.keyOf(messageId, botId))
   }
@@ -369,7 +383,7 @@ export class TurnQueue {
     const list = this.bucket(bot.id)
     const task = list
       .filter(item => item.state === TaskState.QUEUED)
-      .sort((a, b) => (PRIORITY_RANK[a.priority ?? 'interactive'] - PRIORITY_RANK[b.priority ?? 'interactive'])
+      .sort((a, b) => (this.effectiveRank(a) - this.effectiveRank(b))
         || (a.createdAt - b.createdAt))[0]
     if (task === undefined) return
 

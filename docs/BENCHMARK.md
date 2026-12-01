@@ -102,7 +102,15 @@ handle.agent.followup(createUserMessage({ content: [{ type: 'text', text }], sou
 
 1. 安装 `956b5b6`（优先级 + 环检测 + `hive_call`）；
 2. 队列五项验收：①节流积压 8 条 2 分钟 0 timeout（**须同时报告 stalled 是否被触发**）②长任务中间排 3 条 90 秒仍 queued ③offline 60s → `unreachable` ④retry 4 次 → `discarded` ⑤注入 pump 故障 → 600s → `stalled`；
-3. 新能力三项：优先级出队顺序、`DEADLOCK` 拒绝、失败后 `hive_waits` 为空；
+3. 新能力验收（八项）：
+   - ⑥ 优先级：同 Bot 灌 `background` 5 条 + `foreground` 1 条 → foreground 必须先出队；
+   - ⑦ 环检测：A 调 B、B 调 A → 必须 `DEADLOCK`，且**两边都不建边**；
+   - ⑧ 环检测收尾：正常 A 调 B 完成后，`waits` 图必须为空（`finally` 拆边生效）；
+   - ⑨ **饿死测试**：持续灌 `foreground` 5 分钟，`background` 那条必须最终出队。
+
+   > ⑨ 是新增门槛。原来的严格优先级会让低优先级任务无限饿死，
+   > 已加**老化（aging）**：每等 60 秒有效优先级提升一档，最高到 `foreground`，
+   > 于是被压久的任务会自动浮到队首。⑨ 不过就说明老化没生效。
 4. B1/B3/B7 落到代码：唯一约束入口、认领单入口、终态流水独立。
 
 ### v0.2
