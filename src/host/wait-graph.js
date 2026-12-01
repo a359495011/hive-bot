@@ -56,6 +56,11 @@ export class WaitGraph {
    * @param {string} kind - call / ask / approval
    */
   acquire(from, to, kind = 'call') {
+    if (!['call', 'ask', 'approval'].includes(kind)) {
+      const error = new Error(`未知等待类型：${kind}`)
+      error.code = 'INVALID_ARG'
+      throw error
+    }
     if (from === to) {
       const error = new Error('不能等待自己')
       error.code = 'INVALID_ARG'

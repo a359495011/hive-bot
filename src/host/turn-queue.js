@@ -232,7 +232,8 @@ export class TurnQueue {
       return { taskId: task.id, state: task.state }
     }
 
-    // 未到上限才做前置可达性校验
+    // 未到上限才做前置可达性校验（先落盘，避免重启丢计数）
+    this.store.save(state)
     if (this.bots.statusOf(bot) === 'offline') {
       const error = new Error(`目标 Bot 当前不可达（offline）：${bot.name}`)
       error.code = 'UNREACHABLE'
