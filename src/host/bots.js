@@ -92,6 +92,13 @@ export class BotManager {
     return this.state.bots.find(bot => bot.sessionId === sessionId)
   }
 
+  /** 当前状态：running / idle / cold（没起会话就是 cold）。 */
+  statusOf(bot) {
+    const handle = this.live.get(bot.id)
+    if (handle === undefined) return 'cold'
+    return handle.agent.status
+  }
+
   /**
    * 建一个 Bot：分配 session、注册人格段落、落盘。
    * @param {{name:string, instructions?:string, provider?:string, model?:string}} input

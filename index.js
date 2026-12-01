@@ -14,9 +14,10 @@ import z from '@deepseek-ai/schemastery'
 import { BotStore } from './src/host/store.js'
 import { BotManager } from './src/host/bots.js'
 import { GroupService } from './src/host/groups.js'
+import { TurnQueue } from './src/host/turn-queue.js'
 
 /** 包版本，出现在自检与日志里。 */
-const VERSION = '0.1.0'
+const VERSION = '0.2.0'
 
 export const name = 'hive-bot'
 
@@ -52,11 +53,27 @@ export function apply(ctx, config = {}) {
   }
 
   const bots = new BotManager(ctx, store, defaults, log)
-  const groups = new GroupService(bots, store, { maxHops: 3 }, log)
+  const queue = new TurnQueue(bots, store, { maxPerBot: 50, maxAttempts: 2 }, log)
+  const groups = new GroupService(bots, store, { maxHops: 3, queue }, log)
+
+  // 回合边界出队：pre-step 一次只认领一条；回合结束再放行下一条。
+  ctx.on('agent/pre-step', async (payload, next) => {
+    const bot = bots.findBySession(payload?.agent?.id)
+    if (bot !== undefined) queue.onPreStep(bot)
+    return next()
+  })
+  ctx.on('agent/status', payload => {
+    const bot = bots.findBySession(payload?.agent?.id)
+    if (bot !== undefined) queue.onStatus(bot, payload.status)
+  })
+
   log.info('%s 已挂载 v%s：%d 个 Bot，默认路由 %s', brand, VERSION, bots.state.bots.length, JSON.stringify(defaults.model))
 
   // 插件卸载/宿主关闭时拆会话、落状态。
-  ctx.effect(() => () => bots.dispose())
+  ctx.effect(() => () => {
+    queue.dispose()
+    return bots.dispose()
+  })
 
   ctx.tools.register(defineTool({
     name: 'hive_hello',
@@ -331,6 +348,41 @@ export function apply(ctx, config = {}) {
         })),
         ...result.note === undefined ? {} : { note: result.note },
       }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_queue_status',
+    description: `查看 ${brand} 每个 Bot 的投递队列计数：pending（待投）/ inflight（已发送待进回合）/ delivered（已进回合）/ failed / orphan（重启残留）。`,
+    parameters: {},
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          bots: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                bot: { type: 'string', required: true },
+                pending: { type: 'number', required: true },
+                inflight: { type: 'number', required: true },
+                delivered: { type: 'number', required: true },
+                failed: { type: 'number', required: true },
+                orphan: { type: 'number', required: true },
+                settled: { type: 'number', required: true },
+              },
+            },
+          },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value.bots, null, 2) }],
+    },
+    async execute() {
+      return { bots: queue.counts() }
     },
   }))
 

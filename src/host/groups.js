@@ -47,10 +47,11 @@ export function routeDecision({ text, members, fromBotName }) {
  */
 export class GroupService {
   /**
-   * @param {import('./bots.js').BotManager} bots - Bot 管理器，负责真正的投递。
+   * @param {import('./bots.js').BotManager} bots - Bot 管理器。
    * @param {import('./store.js').BotStore} store - 状态存储。
    * @param {object} options
    * @param {number} [options.maxHops] - 单条消息最大跳数。
+   * @param {import('./turn-queue.js').TurnQueue} [options.queue] - 投递队列；不给则退化为直接投递。
    * @param {ReturnType<import('@deepseek-ai/cordis').Context['logger']>} log
    */
   constructor(bots, store, options, log) {
@@ -58,6 +59,7 @@ export class GroupService {
     this.store = store
     this.log = log
     this.maxHops = options?.maxHops ?? DEFAULT_MAX_HOPS
+    this.queue = options?.queue
   }
 
   /** 状态里补上群相关三张表（旧状态文件自动迁移）。 */
@@ -169,7 +171,24 @@ export class GroupService {
       const bot = this.bots.find(targetName)
       if (bot === undefined) continue
 
-      // 幂等：同一个 messageId + botId 只投一次
+      const body = `[群 ${group.name}${message.from.kind === 'bot' ? ` / ${message.from.name}` : ''}] ${text}`
+
+      // 有队列：入队（幂等键 messageId+botId 由队列把关），真正出队在回合边界。
+      // 没队列：退化为直接投递（仅供早期调试）。
+      let queued
+      if (this.queue !== undefined) {
+        queued = this.queue.enqueue(bot, {
+          text: body,
+          messageId: message.id,
+          traceId: message.traceId,
+          groupId: group.id,
+          hops: message.hops,
+        })
+      } else {
+        const relayed = await this.bots.deliver(bot, { text: body, traceId: message.traceId })
+        queued = { accepted: relayed.delivered, reason: relayed.error }
+      }
+
       const key = `${message.id}:${bot.id}`
       if (state.deliveries.some(task => task.key === key && task.state !== 'failed')) {
         this.log.info('重复投递已拦下：%s', key)
@@ -182,21 +201,13 @@ export class GroupService {
         messageId: message.id,
         groupId: group.id,
         targetBotId: bot.id,
-        state: 'queued',
+        state: queued.accepted ? 'queued' : 'dropped',
         attempts: 0,
         createdAt: Date.now(),
+        ...queued.accepted ? {} : { reason: queued.reason ?? 'not-accepted' },
       }
       state.deliveries.push(task)
       deliveries.push(task)
-
-      const relayed = await this.bots.deliver(bot, {
-        text: `[群 ${group.name}${message.from.kind === 'bot' ? ` / ${message.from.name}` : ''}] ${text}`,
-        traceId: message.traceId,
-      })
-      task.state = relayed.delivered ? 'delivered' : 'failed'
-      task.attempts += 1
-      task.settledAt = Date.now()
-      if (!relayed.delivered) task.error = relayed.error
     }
 
     this.store.save(state)
@@ -215,7 +226,11 @@ export class GroupService {
         ...message,
         deliveries: state.deliveries
           .filter(task => task.messageId === message.id)
-          .map(task => ({ bot: this.bots.find(task.targetBotId)?.name ?? task.targetBotId, state: task.state })),
+          .map(task => {
+            // 队列里的状态是实时的（queued → inflight → delivered → settled/failed）
+            const live = this.queue?.state().queue.find(entry => entry.key === task.key)
+            return { bot: this.bots.find(task.targetBotId)?.name ?? task.targetBotId, state: live?.state ?? task.state }
+          }),
       }))
     return { group: { id: group.id, name: group.name }, messages }
   }
