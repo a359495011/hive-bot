@@ -308,6 +308,7 @@ export function apply(ctx, config = {}) {
               },
             },
           },
+          note: { type: 'string', description: '没有投递时说明原因（@ 到了不存在的人、超过跳数上限等）。' },
         },
       },
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }],
@@ -328,6 +329,7 @@ export function apply(ctx, config = {}) {
           bot: bots.find(task.targetBotId)?.name ?? task.targetBotId,
           state: task.state,
         })),
+        ...result.note === undefined ? {} : { note: result.note },
       }
     },
   }))

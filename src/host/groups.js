@@ -21,6 +21,15 @@ export function parseMentions(text, memberNames) {
   return mentioned
 }
 
+/** 抽出文本里所有 @标记（不管它是不是成员），用来区分「没 @」和「@ 错了」。 */
+export function mentionTokens(text) {
+  const tokens = []
+  for (const match of String(text ?? '').matchAll(/@([^\s@,，。.；;:：!！?？]+)/g)) {
+    if (!tokens.includes(match[1])) tokens.push(match[1])
+  }
+  return tokens
+}
+
 /**
  * 路由决策：纯函数，可单测。
  * 规则（v0.1）：被 @ 的人收；没人被 @ 时交给第一个成员（主干 Bot）；自己发的不回给自己。
@@ -114,6 +123,13 @@ export class GroupService {
     const memberNames = group.members.map(id => this.bots.find(id)?.name).filter(Boolean)
     const decision = routeDecision({ text, members: memberNames, fromBotName: fromBot?.name })
 
+    // 「@ 错了名字」不能静默兜底成别人：宁可只记录、不投递，也不把消息送错人。
+    const tokens = mentionTokens(text)
+    const knownTokens = tokens.filter(token => memberNames.includes(token))
+    const misrouted = decision.reason !== 'mention' && tokens.length > 0
+      ? (knownTokens.length === 0 ? 'unmatched-mention' : 'self-mention')
+      : undefined
+
     const message = {
       id: `msg-${randomUUID().slice(0, 10)}`,
       groupId: group.id,
@@ -136,6 +152,17 @@ export class GroupService {
     }
 
     state.messages.push(message)
+
+    // 路由失败就到此为止：记录在案，但不投给任何人。
+    if (misrouted !== undefined) {
+      message.route = misrouted
+      this.store.save(state)
+      const detail = misrouted === 'unmatched-mention'
+        ? `@${tokens.join('、')} 不在群里（现有成员：${memberNames.join('、')}）`
+        : '只 @ 了自己，没有别的收件人'
+      this.log.warn('消息未投递（%s）：%s', misrouted, message.id)
+      return { message, deliveries: [], note: detail }
+    }
 
     const deliveries = []
     for (const targetName of decision.targets) {
