@@ -380,6 +380,7 @@ export function apply(ctx, config = {}) {
                 failed: { type: 'number', required: true },
                 orphan: { type: 'number', required: true },
                 settled: { type: 'number', required: true },
+                merged: { type: 'number', required: true },
               },
             },
           },
