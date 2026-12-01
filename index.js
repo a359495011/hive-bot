@@ -167,9 +167,12 @@ export function apply(ctx, config = {}) {
               properties: {
                 id: { type: 'string', required: true },
                 name: { type: 'string', required: true },
-                status: { type: 'string', required: true },
+                instructions: { type: 'string', required: true },
                 model: { type: 'string', required: true },
+                status: { type: 'string', required: true },
+                online: { type: 'boolean', required: true },
                 createdAt: { type: 'number', required: true },
+                updatedAt: { type: 'number', required: true },
               },
             },
           },
@@ -178,9 +181,7 @@ export function apply(ctx, config = {}) {
       render: textRender,
     },
     async execute() {
-      return {
-        bots: bots.list().map(bot => ({ ...bot, model: JSON.stringify(bot.model) })),
-      }
+      return { bots: bots.list() }
     },
   }))
 
@@ -366,7 +367,7 @@ export function apply(ctx, config = {}) {
         type: 'object',
         additionalProperties: false,
         properties: {
-          bots: {
+          counts: {
             type: 'array',
             required: true,
             items: {
@@ -386,17 +387,20 @@ export function apply(ctx, config = {}) {
           },
         },
       },
-      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value.bots, null, 2) }],
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value.counts, null, 2) }],
     },
     async execute() {
-      return { bots: queue.counts() }
+      return { counts: queue.counts() }
     },
   }))
 
   ctx.tools.register(defineTool({
     name: 'hive_queue_orphans',
-    description: `列出 ${brand} 队列里重启残留（orphan）的任务，含原文与时间，确认没有消息被静默丢弃。`,
-    parameters: {},
+    description: `列出 ${brand} 队列里重启残留（orphan）的任务，游标分页，含原文与时间，确认没有消息被静默丢弃。`,
+    parameters: {
+      limit: { type: 'number', description: '每页条数，默认 20，上限 100。' },
+      cursor: { type: 'string', description: '上一页返回的 nextCursor。' },
+    },
     output: {
       schema: {
         type: 'object',
@@ -413,18 +417,69 @@ export function apply(ctx, config = {}) {
                 key: { type: 'string', required: true },
                 bot: { type: 'string', required: true },
                 text: { type: 'string', required: true },
+                state: { type: 'string', required: true },
+                attempts: { type: 'number', required: true },
                 messageId: { type: 'string' },
                 traceId: { type: 'string' },
+                error: { type: 'string' },
                 orphanedAt: { type: 'number' },
+                createdAt: { type: 'number' },
               },
             },
           },
+          nextCursor: { type: 'string' },
         },
       },
-      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value.orphans, null, 2) }],
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }],
     },
-    async execute() {
-      return { orphans: queue.orphans() }
+    async execute(args) {
+      const page = queue.orphans({ limit: args?.limit, cursor: args?.cursor })
+      return { orphans: page.items, ...page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor } }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_queue_retry',
+    description: `把 ${brand} 队列里一条 orphan 任务重新入队重投（attempts 归零、超时窗口重置）。`,
+    parameters: {
+      taskId: { type: 'string', required: true, description: 'orphan 任务的 taskId 或 key。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          taskId: { type: 'string', required: true },
+          state: { type: 'string', required: true },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: `${value.taskId} → ${value.state}` }],
+    },
+    async execute(args) {
+      return queue.retry(args?.taskId)
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_queue_discard',
+    description: `丢弃 ${brand} 队列里一条 orphan 任务（保留审计痕迹，不再重投）。`,
+    parameters: {
+      taskId: { type: 'string', required: true, description: 'orphan 任务的 taskId 或 key。' },
+      reason: { type: 'string', description: '丢弃原因，默认 manual。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          taskId: { type: 'string', required: true },
+          state: { type: 'string', required: true },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: `${value.taskId} → ${value.state}` }],
+    },
+    async execute(args) {
+      return queue.discard(args?.taskId, args?.reason)
     },
   }))
 

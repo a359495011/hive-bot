@@ -70,14 +70,17 @@ export class BotManager {
     return this.sessionIds
   }
 
-  /** 列出全部 Bot（不唤醒会话）。 */
+  /** 列出全部 Bot（不唤醒会话）。字段与 RPC 契约的 BotView 对齐。 */
   list() {
     return this.state.bots.map(bot => ({
       id: bot.id,
       name: bot.name,
-      model: bot.model,
-      status: this.live.get(bot.id)?.agent?.status ?? 'cold',
+      instructions: bot.instructions ?? '',
+      model: typeof bot.model === 'string' ? bot.model : JSON.stringify(bot.model ?? {}),
+      status: this.statusOf(bot),
+      online: bot.offline !== true,
       createdAt: bot.createdAt,
+      updatedAt: bot.updatedAt ?? bot.createdAt,
     }))
   }
 

@@ -74,6 +74,8 @@ export class TurnQueue {
   state() {
     const state = this.store.state ?? this.store.load()
     state.queue ??= []
+    // orphan 独立存储：不进 queue、不受 prune 裁剪，重启多少次都留着
+    state.orphans ??= []
     state.throttle ??= {}
     return state
   }
@@ -84,28 +86,34 @@ export class TurnQueue {
     return list
   }
 
-  /** 7. 重启扫描：queued / inflight → orphan，保留不删。 */
+  /** 7. 重启扫描：queued / inflight → 移入独立的 orphans 池（不裁剪、不丢）。 */
   restore() {
     const state = this.state()
-    let orphans = 0
-    for (const task of state.queue) {
-      if (task.state !== TaskState.QUEUED && task.state !== TaskState.INFLIGHT) continue
+    const leftovers = state.queue.filter(task => task.state === TaskState.QUEUED || task.state === TaskState.INFLIGHT)
+    if (leftovers.length === 0) { this.store.save(state); return }
+    const ids = new Set(leftovers.map(task => task.id))
+    state.queue = state.queue.filter(task => !ids.has(task.id))
+    for (const task of leftovers) {
       task.state = TaskState.ORPHAN
       task.error = 'orphan: 宿主在投递完成前退出'
       task.orphanedAt = Date.now()
-      orphans += 1
+      state.orphans.push(task)
     }
-    if (orphans > 0) this.log.warn('队列恢复：%d 条残留任务标记为 orphan', orphans)
+    this.log.warn('队列恢复：%d 条残留任务移入 orphan 池', leftovers.length)
     this.store.save(state)
   }
 
-  /** 5. 计数。 */
+  /** 5. 计数。orphan 从独立池统计。 */
   counts() {
+    const state = this.state()
     const rows = new Map()
-    for (const task of this.state().queue) {
-      const name = this.bots.find(task.botId)?.name ?? task.botId
+    const touch = (botId) => {
+      const name = this.bots.find(botId)?.name ?? botId
       if (!rows.has(name)) rows.set(name, { bot: name, pending: 0, inflight: 0, delivered: 0, failed: 0, orphan: 0, settled: 0, merged: 0 })
-      const row = rows.get(name)
+      return rows.get(name)
+    }
+    for (const task of state.queue) {
+      const row = touch(task.botId)
       if (task.state === TaskState.QUEUED) row.pending += 1
       else if (task.state === TaskState.INFLIGHT) row.inflight += 1
       else if (task.state === TaskState.DELIVERED) row.delivered += 1
@@ -114,22 +122,73 @@ export class TurnQueue {
       else if (task.state === TaskState.SETTLED) row.settled += 1
       else if (task.state === TaskState.MERGED) row.merged += 1
     }
+    for (const task of state.orphans) {
+      if (task.state === TaskState.DISCARDED) continue
+      touch(task.botId).orphan += 1
+    }
     return [...rows.values()]
   }
 
-  /** 7'. orphan 明细：哪几条、原文、什么时候留下的。 */
-  orphans() {
-    return this.state().queue
-      .filter(task => task.state === TaskState.ORPHAN)
-      .map(task => ({
+  /** 7'. orphan 明细：支持游标分页，不到底不返回全部。 */
+  orphans(page = {}) {
+    const state = this.state()
+    const limit = Math.min(Math.max(page.limit ?? 20, 1), 100)
+    const offset = Number.isFinite(Number(page.cursor)) ? Number(page.cursor) : 0
+    const alive = state.orphans.filter(task => task.state !== TaskState.DISCARDED)
+    const slice = alive.slice(offset, offset + limit)
+    return {
+      items: slice.map(task => ({
         taskId: task.id,
         key: task.key,
         bot: this.bots.find(task.botId)?.name ?? task.botId,
-        text: task.text,
         messageId: task.messageId,
         traceId: task.traceId,
+        text: task.text,
+        state: task.state,
+        attempts: task.attempts,
+        error: task.error,
+        createdAt: task.createdAt,
         orphanedAt: task.orphanedAt,
-      }))
+      })),
+      nextCursor: offset + limit < alive.length ? String(offset + limit) : undefined,
+    }
+  }
+
+  /** orphan → 重新入队。 */
+  retry(taskId) {
+    const state = this.state()
+    const task = state.orphans.find(entry => entry.id === taskId || entry.key === taskId)
+    if (task === undefined) throw new Error(`没有这条 orphan 任务：${taskId}`)
+    const bot = this.bots.find(task.botId)
+    if (bot === undefined) throw new Error(`任务对应的 Bot 已不存在：${task.botId}`)
+
+    state.orphans = state.orphans.filter(entry => entry !== task)
+    task.state = TaskState.QUEUED
+    task.attempts = 0
+    task.createdAt = Date.now()
+    task.deadline = Date.now() + this.dequeueTimeoutMs
+    delete task.error
+    delete task.orphanedAt
+    task.requeuedAt = Date.now()
+    state.queue.push(task)
+    this.bucket(bot.id).push(task)
+    this.store.save(state)
+    this.log.info('orphan 重新入队：%s -> %s', taskId, bot.name)
+    void this.pump(bot)
+    return { taskId: task.id, state: task.state }
+  }
+
+  /** orphan → 丢弃（保留审计痕迹，不再重投）。 */
+  discard(taskId, reason) {
+    const state = this.state()
+    const task = state.orphans.find(entry => entry.id === taskId || entry.key === taskId)
+    if (task === undefined) throw new Error(`没有这条 orphan 任务：${taskId}`)
+    task.state = TaskState.DISCARDED
+    task.discardedAt = Date.now()
+    task.discardReason = reason ?? 'manual'
+    this.store.save(state)
+    this.log.info('orphan 已丢弃：%s（%s）', taskId, task.discardReason)
+    return { taskId: task.id, state: task.state }
   }
 
   keyOf(messageId, botId) {
