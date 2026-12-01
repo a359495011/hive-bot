@@ -40,6 +40,10 @@ const UNREACHABLE_MS = 60 * SECOND
 /** 可达但没人消费（stalled）的超时：长，给队列和调度留余量。 */
 const STALLED_MS = 600 * SECOND
 
+/** 重试退避：第 n 次失败后等 backoffBase * 2^(n-1)，封顶 30s。 */
+const BACKOFF_BASE_MS = 1 * SECOND
+const BACKOFF_CAP_MS = 30 * SECOND
+
 /** 单条任务最多尝试几次，超过锁 discarded。 */
 const MAX_ATTEMPTS = 4
 
@@ -47,7 +51,7 @@ const MAX_ATTEMPTS = 4
 export const PRIORITY_RANK = { foreground: 0, interactive: 1, background: 2 }
 
 /** 老化步长：每等这么久，有效优先级提升一档（防饿死）。 */
-const AGING_MS = 60 * SECOND
+const AGING_MS = 1 * SECOND
 
 /** 每出队这么多次，强制服务一条 background（配额，防低档饿死）。 */
 const QUOTA_EVERY = 2
@@ -77,6 +81,11 @@ export class TurnQueue {
     this.throttlePerMinute = options?.throttlePerMinute ?? 6
 
     this.keepSettled = options?.keepSettled ?? 100
+    this.stalledMs = options?.stalledMs ?? STALLED_MS
+    this.unreachableMs = options?.unreachableMs ?? UNREACHABLE_MS
+    this.agingMs = options?.agingMs ?? AGING_MS
+    /** true 时低档老化可越过 foreground（会破坏「FG 必须最先」的验收口径） */
+    this.allowPriorityInversion = options?.allowPriorityInversion === true
 
     /** @type {Map<string, object[]>} botId -> 队列 */
     this.queues = new Map()
@@ -233,7 +242,7 @@ export class TurnQueue {
     task.attempts = 0
     task.createdAt = Date.now()
     task.lastProgressAt = Date.now()
-    task.deadline = Date.now() + STALLED_MS
+    task.deadline = Date.now() + this.stalledMs
     delete task.error
     delete task.orphanedAt
     task.requeuedAt = Date.now()
@@ -272,9 +281,11 @@ export class TurnQueue {
    */
   effectiveRank(task, now = Date.now()) {
     const base = PRIORITY_RANK[task.priority ?? 'interactive'] ?? 1
-    const aged = Math.floor((now - (task.createdAt ?? now)) / AGING_MS)
+    const aged = Math.floor((now - (task.createdAt ?? now)) / this.agingMs)
     const floorRank = Math.max(0, base - aged)
-    const ceilRank = Math.min(base, 1)
+    // 默认封顶到 interactive：低档可以变强，但永不越过 foreground。
+    // allowPriorityInversion=true 时才放开到 0（会破坏「FG 必须最先出队」的验收口径）。
+    const ceilRank = this.allowPriorityInversion ? 0 : Math.min(base, 1)
     return Math.max(floorRank, ceilRank)
   }
 
@@ -293,8 +304,12 @@ export class TurnQueue {
       || ((a.enqueuedAt ?? a.createdAt) - (b.enqueuedAt ?? b.createdAt))
       || ((a.seq ?? 0) - (b.seq ?? 0))
 
+    const ready = queued.filter(task => (task.nextAttemptAt ?? 0) <= now)
+    if (ready.length === 0) return undefined
+    const pool = ready
+
     if (this.dequeueCount % QUOTA_EVERY === 0) {
-      const lowTier = queued
+      const lowTier = pool
         .filter(task => (task.priority ?? 'interactive') !== 'foreground')
         .sort(byRank)[0]
       if (lowTier !== undefined) {
@@ -303,7 +318,7 @@ export class TurnQueue {
       }
     }
 
-    return queued.sort(byRank)[0]
+    return pool.sort(byRank)[0]
   }
 
   hasKey(messageId, botId) {
@@ -363,7 +378,7 @@ export class TurnQueue {
       retries: 0,
       createdAt: now,
       lastProgressAt: now,
-      deadline: now + STALLED_MS,
+      deadline: now + this.stalledMs,
     }
     list.push(task)
     this.state().queue.push(task)
@@ -403,7 +418,7 @@ export class TurnQueue {
       state: TaskState.QUEUED,
       attempts: 0,
       createdAt: Date.now(),
-      deadline: Date.now() + STALLED_MS,
+      deadline: Date.now() + this.stalledMs,
     }
     for (const task of group) {
       task.state = TaskState.MERGED
@@ -472,7 +487,9 @@ export class TurnQueue {
           this.log.warn('尝试 %d 次仍失败 → discarded：%s', task.attempts, bot.name)
         } else {
           task.state = TaskState.QUEUED
-          this.log.warn('投递失败（第 %d 次）：%s', task.attempts, String(result.error))
+          const wait = Math.min(BACKOFF_BASE_MS * 2 ** Math.max(0, task.attempts - 1), BACKOFF_CAP_MS)
+          task.nextAttemptAt = Date.now() + wait
+          this.log.warn('投递失败（第 %d 次），%dms 后重试：%s', task.attempts, wait, String(result.error))
         }
         if (task.state === TaskState.DISCARDED) this.splitBack(task, bot)
       }
@@ -508,43 +525,43 @@ export class TurnQueue {
         if (task.state === TaskState.INFLIGHT) {
           // 发出后目标离线 → unreachable；否则按无进展算 stalled
           if (offline) {
-            if (now - lastProgress < UNREACHABLE_MS) continue
+            if (now - lastProgress < this.unreachableMs) continue
             task.state = TaskState.FAILED
             task.error = 'unreachable'
             task.timedOutAt = now
             changed = true
-            this.log.warn('已发出且目标离线 %ds → failed:unreachable（%s）', Math.round(UNREACHABLE_MS / 1000), botId)
+            this.log.warn('已发出且目标离线 %ds → failed:unreachable（%s）', Math.round(this.unreachableMs / 1000), botId)
             continue
           }
-          if (!gateOpen || now - lastProgress < STALLED_MS) continue
+          if (!gateOpen || now - lastProgress < this.stalledMs) continue
           task.state = TaskState.FAILED
           task.error = 'stalled'
           task.timedOutAt = now
           changed = true
-          this.log.warn('已发出 %ds 无进展 → failed:stalled（%s）', Math.round(STALLED_MS / 1000), botId)
+          this.log.warn('已发出 %ds 无进展 → failed:stalled（%s）', Math.round(this.stalledMs / 1000), botId)
           continue
         }
         if (task.state !== TaskState.QUEUED) continue
 
         // 不可达：从入队算 60 秒
         if (offline) {
-          if (now - task.createdAt < UNREACHABLE_MS) continue
+          if (now - task.createdAt < this.unreachableMs) continue
           task.state = TaskState.FAILED
           task.error = 'unreachable'
           task.timedOutAt = now
           changed = true
-          this.log.warn('离线 %ds 未投 → failed:unreachable（%s）', Math.round(UNREACHABLE_MS / 1000), botId)
+          this.log.warn('离线 %ds 未投 → failed:unreachable（%s）', Math.round(this.unreachableMs / 1000), botId)
           if (this.splitBack(task, bot) > 0) changed = true
           continue
         }
 
         // 可达：门控打开 + 600 秒无进展 才判 stalled
-        if (!gateOpen || now - lastProgress < STALLED_MS) continue
+        if (!gateOpen || now - lastProgress < this.stalledMs) continue
         task.state = TaskState.FAILED
         task.error = 'stalled'
         task.timedOutAt = now
         changed = true
-        this.log.warn('%ds 无进展 → failed:stalled（%s）', Math.round(STALLED_MS / 1000), botId)
+        this.log.warn('%ds 无进展 → failed:stalled（%s）', Math.round(this.stalledMs / 1000), botId)
         if (this.splitBack(task, bot) > 0) changed = true
       }
       void this.pump(bot)
@@ -601,7 +618,7 @@ export class TurnQueue {
       original.splitBack = true
       original.attempts = 0
       original.createdAt = Date.now()
-      original.deadline = Date.now() + STALLED_MS
+      original.deadline = Date.now() + this.stalledMs
       delete original.mergedInto
       delete original.error
       if (!list.includes(original)) list.push(original)

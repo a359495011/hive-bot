@@ -30,6 +30,10 @@ export const Config = z.object({
   brandName: z.string().default('Hive').description('产品显示名'),
   defaultProvider: z.string().description('新 Bot 的默认 provider；留空则跟随 DSH 默认模型'),
   defaultModel: z.string().description('新 Bot 的默认 model；留空则跟随 DSH 默认模型'),
+  stalledTimeoutMs: z.number().default(600000).description('可达但无进展多久判 stalled（毫秒）'),
+  unreachableTimeoutMs: z.number().default(60000).description('不可达多久判 unreachable（毫秒）'),
+  agingStepMs: z.number().default(1000).description('老化步长：每等这么久有效优先级提升一档'),
+  allowPriorityInversion: z.boolean().default(false).description('允许低档老化越过 foreground（会破坏 FG 最先出队的口径）'),
 })
 
 /** 文本型工具结果的统一投影。 */
@@ -56,10 +60,12 @@ export function apply(ctx, config = {}) {
   const bots = new BotManager(ctx, store, defaults, log)
   const queue = new TurnQueue(bots, store, {
     maxPerBot: 50,
-    maxAttempts: 2,
     mergeThreshold: 3,
     throttlePerMinute: 6,
-    dequeueTimeoutMs: 60_000,
+    stalledMs: config.stalledTimeoutMs,
+    unreachableMs: config.unreachableTimeoutMs,
+    agingMs: config.agingStepMs,
+    allowPriorityInversion: config.allowPriorityInversion,
   }, log)
   const groups = new GroupService(bots, store, { maxHops: 3, queue }, log)
   const waits = new WaitGraph(store, log)
@@ -76,6 +82,15 @@ export function apply(ctx, config = {}) {
   })
 
   log.info('%s 已挂载 v%s：%d 个 Bot，默认路由 %s', brand, VERSION, bots.state.bots.length, JSON.stringify(defaults.model))
+
+  // 优雅停机：收到终止信号先落盘，再让宿主继续自己的退出流程。
+  const onSignal = () => { try { queue.dispose() } catch { /* 落盘失败不阻断退出 */ } }
+  process.on('SIGTERM', onSignal)
+  process.on('SIGINT', onSignal)
+  ctx.effect(() => () => {
+    process.off('SIGTERM', onSignal)
+    process.off('SIGINT', onSignal)
+  })
 
   // 插件卸载/宿主关闭时拆会话、落状态。
   ctx.effect(() => () => {
@@ -472,7 +487,8 @@ export function apply(ctx, config = {}) {
       render: (_args, value) => [{ type: 'text', text: `${value.taskId} → ${value.state}` }],
     },
     async execute(args) {
-      return queue.retry(args?.taskId)
+      const r = queue.retry(args?.taskId)
+      return { taskId: String(r.taskId), state: String(r.state) }
     },
   }))
 
@@ -495,7 +511,8 @@ export function apply(ctx, config = {}) {
       render: (_args, value) => [{ type: 'text', text: `${value.taskId} → ${value.state}` }],
     },
     async execute(args) {
-      return queue.discard(args?.taskId, args?.reason)
+      const r = queue.discard(args?.taskId, args?.reason)
+      return { taskId: String(r.taskId), state: String(r.state) }
     },
   }))
 
