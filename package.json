@@ -4,9 +4,30 @@
   "private": true,
   "description": "Hive: long-lived Bot teams for DeepSeek Harness, natively",
   "license": "Apache-2.0",
-  "author": "Hive 项目作者",
+  "author": "a359495011",
   "type": "module",
   "main": "index.js",
+  "homepage": "https://github.com/a359495011/hive-bot#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/a359495011/hive-bot.git"
+  },
+  "bugs": {
+    "url": "https://github.com/a359495011/hive-bot/issues"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "dsh",
+    "deepseek",
+    "bot",
+    "multi-agent",
+    "agents",
+    "hive"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "exports": {
     ".": "./index.js",
     "./locale/*.json": "./locale/*.json",
