@@ -213,7 +213,10 @@ export class BotManager {
       sessionId: bot.sessionId,
       meta: { cwd: this.defaults.cwd },
       agentOptions: bot.model,
-      setup: agentCtx => this.installPersona(agentCtx, bot),
+      setup: agentCtx => {
+        this.installPersona(agentCtx, bot)
+        this.installTools(agentCtx, bot)
+      },
     })
     this.live.set(bot.id, handle)
     this.log.info('Hive Bot 已就绪：%s (%s)', bot.name, bot.sessionId)
@@ -225,14 +228,17 @@ export class BotManager {
     const handle = await this.ctx.agents.resume({
       resumeSessionId: bot.sessionId,
       agentOptions: bot.model,
-      setup: agentCtx => this.installPersona(agentCtx, bot),
+      setup: agentCtx => {
+        this.installPersona(agentCtx, bot)
+        this.installTools(agentCtx, bot)
+      },
     })
     this.live.set(bot.id, handle)
     this.log.info('Hive Bot 已恢复：%s (%s)', bot.name, bot.sessionId)
     return handle
   }
 
-  /** 把人格指令注册成 Agent 作用域的 prompt 段落，并给它一个转派工具。 */
+  /** 人格段落：可替换（改人格时先卸旧的再装新的）。 */
   installPersona(agentCtx, bot) {
     const dispose = agentCtx.systemPrompt.section({
       name: `hive-bot:${bot.id}:persona`,
@@ -240,7 +246,10 @@ export class BotManager {
       text: bot.instructions,
     })
     this.personaDisposers.set(bot.id, dispose)
+  }
 
+  /** 作用域工具：只在建会话时装一次——重复注册会撞名。 */
+  installTools(agentCtx, bot) {
     agentCtx.tools.register(defineTool({
       name: 'hive_message',
       description: '把一件事转给团队里的另一个 Bot。排队投递，不打断它手上的活，也不等它回复。',
