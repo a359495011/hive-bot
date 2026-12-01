@@ -109,3 +109,84 @@
 2. `orphan` 目前只落状态，没有重新入队或人工处置入口。
 3. pre-step 目前只用于确认出队与置 settled，尚未用于**拒批**（例如队列任务在等待期间被取消）。
 
+---
+
+# 第三轮：刷屏规则 / 超时降级 / orphan（v0.2.x）
+
+日期：2026-12-01 17:24–17:40　相关提交：`8de2f2a`、`66c04ca`、`bb3222a`
+
+## 一、四项验收全部通过（附原始证据）
+
+### ① 超时降级：用离线 Bot 构造「永不消费队列」
+
+`hive_bot_set_online(BotA, false)` → 投一条 → 不动它。
+
+```
+state=failed  error=timeout  attempts=0
+created=17:24:46  →  timedOut=17:25:47
+```
+
+`attempts=0` 证明它**一次都没被投递**，纯粹卡在队列里被判死；`error` 明确是 `timeout`，不是 `unreachable`。
+
+### ② 合并：5 条 → 3+2，可追溯
+
+5 条投给离线 BotB：前 3 条合并成一条，`mergedFrom` 保留原始 messageId：
+
+```
+merge → msg-45569428-4, msg-d6bea327-5, msg-3c30786b-5
+```
+
+另 2 条各自排队（`merged`×3 + `queued`×2），**没有消息消失**。
+
+### ③ 合并失败拆回（本轮新修）
+
+合并任务超时后，3 条原始消息回到队列并带 `splitBack=True`：
+
+```
+queued  splitBack=True   :: @BotB 拆回验证 1
+queued  splitBack=True   :: @BotB 拆回验证 2
+queued  splitBack=True   :: @BotB 拆回验证 3
+failed  err=timeout      :: @BotB 拆回验证 4
+failed  err=timeout      :: [合并 3 条] ...
+```
+
+### ④ 节流 6 条/分钟
+
+8 条连投被合并压平（消费 4 次），改小批多次投 6 条后：
+
+```
+throttle: bot-1a970870 -> 6 次
+queued: 节流 C2 / [合并 3 条] …
+```
+
+统计正好卡在 6，第 7、8 条留在队列中未消费。
+
+### ⑤ 重启 orphan 保留
+
+投给离线 BotB 一条 → 15 秒后重启（落在 60s 超时窗口内）：
+
+```
+messageId = msg-d9965d2d-1
+created   = 17:29:39  →  orphanedAt = 17:30:06
+error     = orphan: 宿主在投递完成前退出
+text      = @BotB orphan 验证…
+```
+
+重启后 `hive_queue_status` → `orphan: 1`；原文与 messageId 完整可见，没有静默丢失。
+
+## 二、本轮修掉的三个缺陷
+
+| 缺陷 | 严重度 | 修法 | 提交 |
+|---|---|---|---|
+| `store.load()` 重建 state 时漏了 `queue`/`throttle`，**每次重启清空队列** | 高（正是「静默消失」） | 改为 `{...parsed, version}` 保留磁盘所有字段 | `bb3222a` |
+| 合并任务失败后原始消息永久停在 `merged` | 中 | `splitBack()` 拆回队首重投 | `bb3222a` |
+| `hive_queue_status` / `hive_queue_orphans` 输出字段未在 schema 声明，工具直接报 `invalid output` | 中 | 补齐 `merged` / `key` / `traceId` 声明 | `66c04ca` |
+
+三个都是**跑出来的**，不是设计推演出来的。
+
+## 三、仍存在的限制
+
+1. 节流与合并叠加时，突发 8 条会被合并压到 4 次消费，节流不会触发——两条规则是「互补」而非「叠加生效」，需要在文档里写清。
+2. `orphan` 只能查看，没有「重新入队」入口（需人工决定是否重投）。
+3. pre-step 仍未用于拒批。
+

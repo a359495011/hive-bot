@@ -410,9 +410,11 @@ export function apply(ctx, config = {}) {
               additionalProperties: false,
               properties: {
                 taskId: { type: 'string', required: true },
+                key: { type: 'string', required: true },
                 bot: { type: 'string', required: true },
                 text: { type: 'string', required: true },
                 messageId: { type: 'string' },
+                traceId: { type: 'string' },
                 orphanedAt: { type: 'number' },
               },
             },
