@@ -49,6 +49,9 @@ export const PRIORITY_RANK = { foreground: 0, interactive: 1, background: 2 }
 /** 老化步长：每等这么久，有效优先级提升一档（防饿死）。 */
 const AGING_MS = 60 * SECOND
 
+/** 每出队这么多次，强制服务一条 background（配额，防低档饿死）。 */
+const QUOTA_EVERY = 3
+
 /**
  * 每个 Bot 一条队列的投递调度器。
  */
@@ -81,6 +84,8 @@ export class TurnQueue {
     this.locked = new Set()
     /** @type {Map<string, number>} 最近一次成功出队时间 */
     this.lastDequeueAt = new Map()
+    /** @type {Map<string, number>} 每个 Bot 累计出队次数（配额用） */
+    this.dispatchCount = new Map()
     /** @type {Map<string, number>} 连续多少个 sweep 没有成功出队 */
     this.idleSweeps = new Map()
     /** @type {Set<string>} 故障注入：这些 Bot 的 pump 直接失效（仅测试用） */
@@ -249,14 +254,39 @@ export class TurnQueue {
   }
 
   /**
-   * 有效优先级 = 基础档位 − 已等待的档数（老化）。
-   * 每等 AGING_MS 就提升一档，最高到 foreground——这样持续的高优先级负载
-   * 也不会把低优先级任务饿死。
+   * 有效优先级 = 基础档位 − 已等待档数（老化），**但封顶**：
+   * background 最多升到 interactive（rank 1），永远到不了 foreground（rank 0）。
+   * 想让低档任务被服务，靠配额（见 pickNext），不靠老化越级。
    */
   effectiveRank(task, now = Date.now()) {
     const base = PRIORITY_RANK[task.priority ?? 'interactive'] ?? 1
+    const cap = base === 0 ? 0 : 1
     const aged = Math.floor((now - (task.enqueuedFor ?? task.createdAt)) / AGING_MS)
-    return Math.max(0, base - aged)
+    return Math.max(cap, base - aged)
+  }
+
+  /**
+   * 选下一个出队任务：
+   *   1) 配额：每 QUOTA_EVERY 次出队，强制服务一条 background（防反向饿死／防低档饿死）
+   *   2) 否则按 (有效优先级, 入队时间) —— 同档严格 FIFO
+   */
+  pickNext(list, botId, now = Date.now()) {
+    const queued = list.filter(task => task.state === TaskState.QUEUED)
+    if (queued.length === 0) return undefined
+
+    const dispatched = this.dispatchCount.get(botId) ?? 0
+    if (dispatched > 0 && dispatched % QUOTA_EVERY === 0) {
+      const lowTier = queued
+        .filter(task => (task.priority ?? 'interactive') === 'background')
+        .sort((a, b) => a.createdAt - b.createdAt)[0]
+      if (lowTier !== undefined) {
+        this.log.info('配额出队：服务 background（第 %d 次出队）', dispatched + 1)
+        return lowTier
+      }
+    }
+
+    return queued.sort((a, b) => (this.effectiveRank(a, now) - this.effectiveRank(b, now))
+      || (a.createdAt - b.createdAt))[0]
   }
 
   hasKey(messageId, botId) {
@@ -338,7 +368,8 @@ export class TurnQueue {
    */
   mergeIfBacklogged(bot) {
     const list = this.bucket(bot.id)
-    const queued = list.filter(task => task.state === TaskState.QUEUED)
+    // background 不参与合并：合并会把低档任务吞进高档批次，配额就测不出来了
+    const queued = list.filter(task => task.state === TaskState.QUEUED && (task.priority ?? 'interactive') !== 'background')
     if (queued.length <= this.mergeThreshold) return undefined
 
     const group = queued.slice(0, this.mergeThreshold)
@@ -379,12 +410,9 @@ export class TurnQueue {
       this.mergeIfBacklogged(bot)
     }
 
-    // 出队顺序：先按优先级档位，再按入队时间（对齐 DS Bot 的 dispatch 索引）
+    // 出队顺序：配额优先服务 background，否则按 (有效优先级, 入队时间)
     const list = this.bucket(bot.id)
-    const task = list
-      .filter(item => item.state === TaskState.QUEUED)
-      .sort((a, b) => (this.effectiveRank(a) - this.effectiveRank(b))
-        || (a.createdAt - b.createdAt))[0]
+    const task = this.pickNext(list, bot.id)
     if (task === undefined) return
 
     if (this.inflightOf(bot) !== undefined) return
@@ -411,6 +439,7 @@ export class TurnQueue {
       task.attempts += 1
       task.inflightAt = Date.now()
       this.markConsumed(bot)
+      this.dispatchCount.set(bot.id, (this.dispatchCount.get(bot.id) ?? 0) + 1)
       this.onDequeued(bot.id)
 
       const result = await this.bots.deliver(bot, { text: task.text, traceId: task.traceId })
