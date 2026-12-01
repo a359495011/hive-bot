@@ -153,6 +153,46 @@ export function apply(ctx, config = {}) {
   patrolTimer.unref?.()
   ctx.effect(() => () => clearInterval(patrolTimer))
 
+  // ── 只读状态路由：面板据此渲染（不在这里做任何状态变更） ──
+  const statusPayload = () => {
+    const counts = queue.counts()
+    const total = counts.reduce((acc, row) => {
+      for (const key of Object.keys(row)) if (key !== 'bot') acc[key] = (acc[key] ?? 0) + row[key]
+      return acc
+    }, {})
+    return {
+      ts: Date.now(),
+      bots: bots.list().map(bot => {
+        const row = counts.find(item => item.bot === bot.name)
+        return {
+          name: bot.name,
+          status: bot.status,
+          online: bot.online,
+          pending: row?.pending ?? 0,
+          inflight: row?.inflight ?? 0,
+        }
+      }),
+      counts: total,
+      alerts: alerts.slice(-10),
+      workflows: (typeof workflows.list === 'function' ? workflows.list(3) : []),
+      ...queue.statsSince() === undefined ? {} : { statsSince: queue.statsSince() },
+    }
+  }
+  const webServer = ctx.get('webServer')
+  if (webServer !== undefined && typeof webServer.register === 'function') {
+    ctx.effect(() => webServer.register({
+      name: 'hive-status',
+      path: '/hive/status',
+      exact: true,
+      resource: () => new Response(JSON.stringify(statusPayload()), {
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+      }),
+    }))
+    log.info('Hive 状态路由已注册：GET /hive/status')
+  } else {
+    log.info('宿主没有 webServer 服务，面板数据路由未注册（仅面板骨架可用）')
+  }
+
   // 优雅停机：收到终止信号先落盘，再让宿主继续自己的退出流程。
   const onSignal = () => { try { queue.dispose() } catch { /* 落盘失败不阻断退出 */ } }
   process.on('SIGTERM', onSignal)
