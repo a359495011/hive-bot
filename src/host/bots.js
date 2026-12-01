@@ -49,12 +49,20 @@ export class BotManager {
     this.buffers = new Map()
     /** @type {Map<string, () => void>} botId -> 人格段落卸载函数 */
     this.personaDisposers = new Map()
+    /**
+     * sessionId -> 回合回复等待队列。
+     * 严格 FIFO、1 对 1：每次 send 入队一个 {taskId, resolve}，
+     * 每个 turn/end 只弹出队首一个，把这一回合的文本交给它。
+     * 这样就杜绝了「第二条覆盖第一条」的串话。
+     */
+    this.replyQueue = new Map()
 
     // 回复采集：只认自己 Bot 的会话，按 assistant/message 累积，回合开始清空。
     this.offEvent = ctx.on('session/event', (session, event) => {
       const sessionId = session?.id
       if (typeof sessionId !== 'string' || !this.knownSessionIds().has(sessionId)) return
       if (event?.type === 'turn/start') { this.buffers.set(sessionId, []); return }
+      if (event?.type === 'turn/end') { this.onTurnEnd(sessionId); return }
       if (event?.type !== 'assistant/message') return
       const text = textOfAssistant(event)
       if (text === '') return
@@ -344,6 +352,37 @@ export class BotManager {
     this.queue = queue
   }
 
+  /** 一个回合结束：把这一回合的文本交给 FIFO 队首的等待者（严格 1 对 1）。 */
+  onTurnEnd(sessionId) {
+    const text = (this.buffers.get(sessionId) ?? []).join('\n\n').trim()
+    this.buffers.set(sessionId, [])
+    const queueOfWaits = this.replyQueue.get(sessionId)
+    if (queueOfWaits === undefined || queueOfWaits.length === 0) return
+    const next = queueOfWaits.shift()
+    if (queueOfWaits.length === 0) this.replyQueue.delete(sessionId)
+    next.resolve(text)
+  }
+
+  /** 登记一个回合回复等待者（按登记顺序对应回合顺序）。 */
+  awaitReply(sessionId, taskId) {
+    return new Promise(resolve => {
+      let list = this.replyQueue.get(sessionId)
+      if (list === undefined) { list = []; this.replyQueue.set(sessionId, list) }
+      list.push({ taskId, resolve })
+    })
+  }
+
+  /** 任务没跑成（失败/丢弃/超时）：把它的等待者摘掉，避免它占着队首。 */
+  dropReplyWaiter(sessionId, taskId) {
+    const list = this.replyQueue.get(sessionId)
+    if (list === undefined) return
+    const index = list.findIndex(item => item.taskId === taskId)
+    if (index < 0) return
+    const [removed] = list.splice(index, 1)
+    if (list.length === 0) this.replyQueue.delete(sessionId)
+    removed.resolve('')
+  }
+
   /**
    * 给一个 Bot 投递消息，等它跑完这一轮，返回它说的话。
    * 有队列时走旁路入队（foreground + bypass）：绕过节流与单飞，
@@ -369,15 +408,18 @@ export class BotManager {
     if (enqueued.accepted !== true) throw new Error(`入队失败：${enqueued.reason ?? 'unknown'}`)
 
     this.buffers.set(bot.sessionId, [])
+    // 先登记回复等待者：turn/end 时按 FIFO 1:1 把这一回合的文本交回给它
+    const replyPromise = this.awaitReply(bot.sessionId, enqueued.task.id)
     const outcome = await this.queue.waitFor(enqueued.task.id, timeoutMs)
-    const parts = this.buffers.get(bot.sessionId) ?? []
+    if (outcome.state !== 'settled') this.dropReplyWaiter(bot.sessionId, enqueued.task.id)
+    const replyText = outcome.state === 'settled' ? await replyPromise : ''
     bot.updatedAt = Date.now()
     this.store.save(this.state)
 
     return {
       botId: bot.id,
       name: bot.name,
-      reply: parts.join('\n\n').trim(),
+      reply: replyText,
       settled: outcome.state === 'settled',
       state: outcome.state,
       error: outcome.error,
