@@ -30,6 +30,7 @@
 | `STALLED` | 可达但一直没人消费（队列里 600 秒判死） | 「卡住了，没人处理」 |
 | `FORBIDDEN` | 无权限（多租户、只读令牌） | 「没有权限」 |
 | `DUPLICATE` | `idempotencyKey` 命中，操作未重复执行 | 不提示，按成功处理 |
+| `RETRIES_EXHAUSTED` | 重试次数用尽（第 4 次），任务锁 `discarded` | 「重试太多次，已丢弃」 |
 | `UNSUPPORTED` | v0.2 预留方法未实现 | 「当前版本不支持」 |
 | `INTERNAL` | 其它异常 | 「内部错误」 |
 

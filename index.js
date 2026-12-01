@@ -518,6 +518,32 @@ export function apply(ctx, config = {}) {
   }))
 
   ctx.tools.register(defineTool({
+    name: 'hive_debug_pump',
+    description: `【测试用】让某个 Bot 的队列调度失效，用来验证 stalled 超时真的会触发。生产环境不要用。`,
+    parameters: {
+      botId: { type: 'string', required: true, description: 'Bot 的 id 或名字。' },
+      fail: { type: 'boolean', required: true, description: 'true 注入故障（pump 不再工作），false 恢复。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          bot: { type: 'string', required: true },
+          injected: { type: 'boolean', required: true },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: `${value.bot} pump 故障注入=${value.injected}` }],
+    },
+    async execute(args) {
+      const bot = bots.find(args?.botId)
+      if (bot === undefined) throw new Error(`没有这个 Bot：${args?.botId}`)
+      queue.injectPumpFailure(bot.id, args?.fail === true)
+      return { bot: bot.name, injected: args?.fail === true }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
     name: 'hive_group_log',
     description: `看 ${brand} 某个群最近的聊天记录与每条消息的投递结果。`,
     parameters: {
