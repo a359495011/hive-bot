@@ -9,6 +9,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { defineTool } from '@deepseek-ai/dsh-tools'
 
 /** 一次 hive_send 的默认上限；超时不代表失败，只说明这一轮还没跑完。 */
 const SEND_TIMEOUT_MS = 180_000
@@ -140,13 +141,56 @@ export class BotManager {
     return handle
   }
 
-  /** 把人格指令注册成 Agent 作用域的 prompt 段落。 */
+  /** 把人格指令注册成 Agent 作用域的 prompt 段落，并给它一个转派工具。 */
   installPersona(agentCtx, bot) {
     agentCtx.systemPrompt.section({
       name: `hive-bot:${bot.id}:persona`,
       order: 0,
       text: bot.instructions,
     })
+
+    agentCtx.tools.register(defineTool({
+      name: 'hive_message',
+      description: '把一件事转给团队里的另一个 Bot。排队投递，不打断它手上的活，也不等它回复。',
+      parameters: {
+        to: { type: 'string', required: true, description: '收件 Bot 的名字或 id。' },
+        text: { type: 'string', required: true, description: '要转给它的内容。' },
+      },
+      output: {
+        schema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            delivered: { type: 'string', required: true },
+            queued: { type: 'boolean', required: true },
+          },
+        },
+        render: (_args, value) => [{ type: 'text', text: `已排队投递给 ${value.delivered}` }],
+      },
+      execute: async args => this.relay(bot, args ?? {}),
+    }))
+  }
+
+  /**
+   * Bot 之间的转派：只入队，不等对方跑完。
+   * @param {object} from - 发起方 Bot 元数据。
+   * @param {{to:string, text:string}} input
+   */
+  async relay(from, input) {
+    const target = this.find(input.to)
+    if (target === undefined) throw new Error(`团队里没有这个 Bot：${input.to}`)
+    if (target.id === from.id) throw new Error('不用发给自己')
+    const text = String(input.text ?? '').trim()
+    if (text === '') throw new Error('转派内容不能为空')
+
+    const handle = await this.ensureLive(target)
+    this.buffers.set(target.sessionId, [])
+    handle.agent.followup(createUserMessage({
+      content: [{ type: 'text', text: `[来自 ${from.name}] ${text}` }],
+      source: { kind: 'user' },
+    }))
+    this.log.info('转派：%s -> %s', from.name, target.name)
+    return { delivered: target.name, queued: true }
   }
 
   /** 懒加载：第一次用到某个 Bot 时才起会话。 */
