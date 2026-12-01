@@ -118,6 +118,41 @@ export function apply(ctx, config = {}) {
 
   log.info('%s 已挂载 v%s：%d 个 Bot，默认路由 %s', brand, VERSION, bots.state.bots.length, JSON.stringify(defaults.model))
 
+  // ── 巡检看门狗：每 60 秒看一次，异常记进 alerts（可用 hive_alerts 查） ──
+  /** @type {Array<{kind:string, detail:string, at:number}>} */
+  const alerts = []
+  const recordAlert = (kind, detail) => {
+    const now = Date.now()
+    const recent = alerts.find(item => item.kind === kind && now - item.at < 300_000)
+    if (recent !== undefined) return          // 同类 5 分钟内只记一次，防止刷屏
+    alerts.push({ kind, detail, at: now })
+    if (alerts.length > 50) alerts.shift()
+    log.warn('[告警] %s：%s', kind, detail)
+  }
+
+  const patrol = () => {
+    const now = Date.now()
+    // 1) 守卫有暂停 → 说明有回合被拒批
+    for (const item of guard.snapshot()) {
+      recordAlert('guard-paused', `${item.sessionId} 被暂停：${item.reason}`)
+    }
+    // 2) inflight 超过 2 分钟没进回合 → 可能卡住
+    for (const task of queue.state().queue) {
+      if (task.state !== 'inflight') continue
+      const since = task.inflightAt ?? task.createdAt
+      if (now - since > 120_000) {
+        recordAlert('inflight-stuck', `${task.id} 已 inflight ${Math.round((now - since) / 1000)}s（${task.text?.slice(0, 30) ?? ''}）`)
+      }
+    }
+    // 3) 排队超长（活任务 > 20 条）→ 可能消费不动
+    for (const row of queue.counts()) {
+      if (row.pending > 20) recordAlert('queue-backlog', `${row.bot} 待投 ${row.pending} 条`)
+    }
+  }
+  const patrolTimer = setInterval(patrol, 60_000)
+  patrolTimer.unref?.()
+  ctx.effect(() => () => clearInterval(patrolTimer))
+
   // 优雅停机：收到终止信号先落盘，再让宿主继续自己的退出流程。
   const onSignal = () => { try { queue.dispose() } catch { /* 落盘失败不阻断退出 */ } }
   process.on('SIGTERM', onSignal)
@@ -828,6 +863,46 @@ export function apply(ctx, config = {}) {
     async execute(args) {
       const r = queue.resetStats(args?.reason)
       return { clearedHistory: r.clearedHistory, clearedOrphans: r.clearedOrphans, since: r.since }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_alerts',
+    description: `${brand} 巡检告警：守卫暂停、inflight 卡住超 2 分钟、单 Bot 待投超 20 条。同类 5 分钟内只记一次。`,
+    parameters: {
+      limit: { type: 'number', description: '最多返回多少条，默认 20。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          total: { type: 'number', required: true },
+          items: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                kind: { type: 'string', required: true },
+                detail: { type: 'string', required: true },
+                at: { type: 'number', required: true },
+              },
+            },
+          },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: value.total === 0
+          ? '巡检正常：暂无告警'
+          : `共 ${value.total} 条告警\n` + value.items.map(item => `- [${new Date(item.at).toLocaleTimeString('zh-CN')}] ${item.kind}: ${item.detail}`).join('\n'),
+      }],
+    },
+    async execute(args) {
+      const limit = Math.min(Math.max(args?.limit ?? 20, 1), 50)
+      return { total: alerts.length, items: alerts.slice(-limit) }
     },
   }))
 
