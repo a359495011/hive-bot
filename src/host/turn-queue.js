@@ -116,6 +116,8 @@ export class TurnQueue {
     state.queue ??= []
     // orphan 独立存储：不进 queue、不受 prune 裁剪，重启多少次都留着
     state.orphans ??= []
+    // 终态流水单独一张表：队列只放活任务，历史只增不裁（对齐 DS Bot 的 works/ready 分离）
+    state.history ??= []
     state.throttle ??= {}
     return state
   }
@@ -161,7 +163,7 @@ export class TurnQueue {
       if (!rows.has(name)) rows.set(name, { bot: name, pending: 0, inflight: 0, delivered: 0, failed: 0, orphan: 0, settled: 0, merged: 0, discarded: 0 })
       return rows.get(name)
     }
-    for (const task of state.queue) {
+    for (const task of [...state.queue, ...state.history]) {
       const row = touch(task.botId)
       if (task.state === TaskState.QUEUED) row.pending += 1
       else if (task.state === TaskState.INFLIGHT) row.inflight += 1
@@ -432,6 +434,29 @@ export class TurnQueue {
   }
 
   /**
+   * 认领下一个任务：选中 + 迁移到 inflight 一步完成。
+   * 对应 DS Bot 的 `claimReady`（DELETE 成功即认领）——语义上「认领即状态迁移」，
+   * 认领方是唯一有权投递它的人。
+   * @param {object} bot
+   * @returns {object|undefined}
+   */
+  claimNext(bot) {
+    if (this.inflightOf(bot) !== undefined) return undefined
+    const task = this.pickNext(this.bucket(bot.id))
+    if (task === undefined) return undefined
+    if ((task.nextAttemptAt ?? 0) > Date.now()) return undefined
+
+    task.state = TaskState.INFLIGHT
+    task.attempts += 1
+    task.inflightAt = Date.now()
+    task.lastProgressAt = task.inflightAt
+    this.markConsumed(bot)
+    this.dequeueCount += 1
+    this.onDequeued(bot.id)
+    return task
+  }
+
+  /**
    * 出队并投递。单飞 + 节流 + 合并都在这里。
    * @param {object} bot
    */
@@ -469,33 +494,29 @@ export class TurnQueue {
     }
 
     this.locked.add(bot.id)
+    const claimed = this.claimNext(bot)
+    if (claimed === undefined) { this.locked.delete(bot.id); return }
     try {
-      task.state = TaskState.INFLIGHT
-      task.attempts += 1
-      task.inflightAt = Date.now()
-      this.markConsumed(bot)
-      this.dequeueCount += 1
-      this.onDequeued(bot.id)
 
-      const result = await this.bots.deliver(bot, { text: task.text, traceId: task.traceId })
+      const result = await this.bots.deliver(bot, { text: claimed.text, traceId: claimed.traceId })
       if (!result.delivered) {
-        task.error = result.error
-        if (task.attempts >= MAX_ATTEMPTS) {
-          task.state = TaskState.DISCARDED
-          task.discardedAt = Date.now()
-          task.discardReason = 'attempts-exhausted'
-          this.log.warn('尝试 %d 次仍失败 → discarded：%s', task.attempts, bot.name)
+        claimed.error = result.error
+        if (claimed.attempts >= MAX_ATTEMPTS) {
+          claimed.state = TaskState.DISCARDED
+          claimed.discardedAt = Date.now()
+          claimed.discardReason = 'attempts-exhausted'
+          this.log.warn('尝试 %d 次仍失败 → discarded：%s', claimed.attempts, bot.name)
         } else {
-          task.state = TaskState.QUEUED
-          const wait = Math.min(BACKOFF_BASE_MS * 2 ** Math.max(0, task.attempts - 1), BACKOFF_CAP_MS)
-          task.nextAttemptAt = Date.now() + wait
-          this.log.warn('投递失败（第 %d 次），%dms 后重试：%s', task.attempts, wait, String(result.error))
+          claimed.state = TaskState.QUEUED
+          const wait = Math.min(BACKOFF_BASE_MS * 2 ** Math.max(0, claimed.attempts - 1), BACKOFF_CAP_MS)
+          claimed.nextAttemptAt = Date.now() + wait
+          this.log.warn('投递失败（第 %d 次），%dms 后重试：%s', claimed.attempts, wait, String(result.error))
         }
-        if (task.state === TaskState.DISCARDED) this.splitBack(task, bot)
+        if (claimed.state === TaskState.DISCARDED) this.splitBack(claimed, bot)
       }
     } catch (error) {
-      task.error = String(error)
-      task.state = task.attempts >= MAX_ATTEMPTS ? TaskState.DISCARDED : TaskState.QUEUED
+      claimed.error = String(error)
+      claimed.state = claimed.attempts >= MAX_ATTEMPTS ? TaskState.DISCARDED : TaskState.QUEUED
     } finally {
       this.locked.delete(bot.id)
       this.store.save(this.state())
@@ -588,14 +609,22 @@ export class TurnQueue {
     else this.injectedFailure.delete(botId)
   }
 
-  /** 1. 保留上限：state.queue 里只留最近 keepSettled 条已完成记录。 */
+  /**
+   * 队列/历史分离（对齐 DS Bot 的 ready 与 works 两张表）：
+   * 活任务留在 state.queue；终态搬到只增不裁的 state.history，最多保留 historyLimit 条。
+   * 这样 prune 永远碰不到活队列，计数也不会因为裁剪而失真。
+   */
   prune() {
     const state = this.state()
-    const finished = [TaskState.SETTLED, TaskState.MERGED, TaskState.FAILED]
+    const finished = [TaskState.SETTLED, TaskState.MERGED, TaskState.FAILED, TaskState.DISCARDED]
     const done = state.queue.filter(task => finished.includes(task.state))
-    if (done.length <= this.keepSettled) return
-    const drop = new Set(done.slice(0, done.length - this.keepSettled).map(task => task.id))
-    state.queue = state.queue.filter(task => !drop.has(task.id))
+    if (done.length === 0) return
+    const ids = new Set(done.map(task => task.id))
+    state.queue = state.queue.filter(task => !ids.has(task.id))
+    state.history.push(...done)
+    if (state.history.length > (this.historyLimit ?? 500)) {
+      state.history = state.history.slice(-(this.historyLimit ?? 500))
+    }
     this.store.save(state)
   }
 
