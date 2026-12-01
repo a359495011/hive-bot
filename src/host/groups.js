@@ -141,6 +141,7 @@ export class GroupService {
       route: decision.reason,
       hops: fromBot === undefined ? 0 : 1,
       traceId: `trace-${randomUUID().slice(0, 8)}`,
+      ...input.priority === undefined ? {} : { priority: input.priority },
       createdAt: Date.now(),
     }
 
@@ -183,6 +184,7 @@ export class GroupService {
           traceId: message.traceId,
           groupId: group.id,
           hops: message.hops,
+          ...message.priority === undefined ? {} : { priority: message.priority },
         })
       } else {
         const relayed = await this.bots.deliver(bot, { text: body, traceId: message.traceId })

@@ -322,6 +322,10 @@ export function apply(ctx, config = {}) {
       group: { type: 'string', required: true, description: '群名或群 id。' },
       text: { type: 'string', required: true, description: '消息内容，可用 @名字 指定收件人。' },
       fromBot: { type: 'string', description: '以某个 Bot 的身份发言（省略则是人发的）。' },
+      priority: {
+        type: 'string',
+        description: '投递优先级：foreground / interactive（默认）/ background。低档任务靠配额与老化防饿死。',
+      },
     },
     output: {
       schema: {
