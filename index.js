@@ -265,10 +265,15 @@ export function apply(ctx, config = {}) {
           name: { type: 'string', required: true },
           reply: { type: 'string', required: true },
           settled: { type: 'boolean', required: true },
+          state: { type: 'string', required: true },
+          error: { type: 'string' },
           elapsedMs: { type: 'number', required: true },
         },
       },
-      render: (_args, value) => [{ type: 'text', text: value.reply === '' ? '（这一轮没有可见回复）' : value.reply }],
+      render: (_args, value) => [{
+        type: 'text',
+        text: `${value.reply === '' ? '（这一轮没有可见回复）' : value.reply}\n\n— state=${value.state} settled=${value.settled} ${value.elapsedMs}ms`,
+      }],
     },
     async execute(args) {
       return await bots.send(args ?? {})
