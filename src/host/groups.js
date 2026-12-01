@@ -12,9 +12,19 @@ import { randomUUID } from 'node:crypto'
 /** 默认限流：单条消息最多被转几次，防止 Bot 互相 @ 形成风暴。 */
 const DEFAULT_MAX_HOPS = 3
 
+/**
+ * 群里被点到名的 Bot 可以合法地不接话：回 `[PASS]` 或空消息即可。
+ * 对齐 DS Bot 的 isPass 语义（行为层面，不复制实现）。
+ */
+export function isPass(text) {
+  const body = String(text ?? '').trim()
+  if (body === '') return true
+  if (/^[[【(（]\s*pass\s*[\]】)）]$/i.test(body)) return true
+  return /^pass\s*[.。!！]?$/i.test(body)
+}
+
 /** 从 "@小周 帮我看看" 里解析出被提到的名字。 */
-export function parseMentions(text, memberNames) {
-  const mentioned = []
+export function parseMentions(text, memberNames) {  const mentioned = []
   for (const name of memberNames) {
     if (text.includes(`@${name}`)) mentioned.push(name)
   }
@@ -145,6 +155,15 @@ export class GroupService {
       createdAt: Date.now(),
     }
 
+    // 群里的 Bot 回 [PASS]：合法不接话，记一笔但不派人
+    if (fromBot !== undefined && isPass(text)) {
+      message.route = 'pass'
+      state.messages.push(message)
+      this.store.save(state)
+      this.log.info('%s 在群里选择不接话（PASS）', fromBot.name)
+      return { message, deliveries: [], note: 'PASS：这条没派人' }
+    }
+
     // 限跳：Bot 转 Bot 超过上限就只记录、不投递
     if (message.hops > this.maxHops) {
       message.route = 'dropped-by-hop-limit'
@@ -172,7 +191,8 @@ export class GroupService {
       const bot = this.bots.find(targetName)
       if (bot === undefined) continue
 
-      const body = `[群 ${group.name}${message.from.kind === 'bot' ? ` / ${message.from.name}` : ''}] ${text}`
+      const contract = '（群里回复简短、不带自己名字；这事不该你接就回 [PASS]）'
+      const body = `[群 ${group.name}${message.from.kind === 'bot' ? ` / ${message.from.name}` : ''}] ${text}${contract}`
 
       // 有队列：入队（幂等键 messageId+botId 由队列把关），真正出队在回合边界。
       // 没队列：退化为直接投递（仅供早期调试）。
