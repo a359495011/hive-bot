@@ -1,0 +1,91 @@
+/**
+ * 等待图：Bot 之间「我等你」的关系，用来防死锁。
+ *
+ * 对应 DS Bot 的 `waits` 表 + `detectWaitCycle` 的思路，但实现是我们自己的：
+ * 内存图 + 落盘数组，不引 sqlite，不做跨进程锁。
+ *
+ * 语义：A 调用 B 并且**等结果**时才建边 A→B；建边前做环检测，
+ * 成环说明「A 等 B、B 又等 A」，此时应当拒绝，而不是让两个 Bot 互相卡死。
+ *
+ * @module @local/hive-bot/host/wait-graph
+ */
+
+export class WaitGraph {
+  /**
+   * @param {import('./store.js').BotStore} store
+   * @param {ReturnType<import('@deepseek-ai/cordis').Context['logger']>} log
+   */
+  constructor(store, log) {
+    this.store = store
+    this.log = log
+  }
+
+  state() {
+    const state = this.store.state ?? this.store.load()
+    state.waits ??= []
+    return state
+  }
+
+  /** 当前所有边（用于诊断）。 */
+  edges() {
+    return this.state().waits.map(wait => ({ from: wait.from, to: wait.to, kind: wait.kind, at: wait.createdAt }))
+  }
+
+  /** 从 start 出发能否走回 target（BFS）。 */
+  reaches(start, target) {
+    const waits = this.state().waits
+    const seen = new Set([start])
+    const queue = [start]
+    while (queue.length > 0) {
+      const current = queue.shift()
+      for (const wait of waits) {
+        if (wait.from !== current) continue
+        if (wait.to === target) return [current, target]
+        if (seen.has(wait.to)) continue
+        seen.add(wait.to)
+        queue.push(wait.to)
+      }
+    }
+    return undefined
+  }
+
+  /**
+   * 建一条等待边；若会成环则抛错（不建边）。
+   * @param {string} from - 等待方 botId
+   * @param {string} to - 被等待方 botId
+   * @param {string} kind - call / ask / approval
+   */
+  acquire(from, to, kind = 'call') {
+    if (from === to) {
+      const error = new Error('不能等待自己')
+      error.code = 'INVALID_ARG'
+      throw error
+    }
+    const cycle = this.reaches(to, from)
+    if (cycle !== undefined) {
+      const error = new Error(`会形成等待环：${[from, ...cycle].join(' → ')}`)
+      error.code = 'DEADLOCK'
+      this.log.warn('拒绝建立等待边（成环）：%s -> %s', from, to)
+      throw error
+    }
+    const state = this.state()
+    state.waits.push({ from, to, kind, createdAt: Date.now() })
+    this.store.save(state)
+    return true
+  }
+
+  /** 拆边（无论成败都要调，否则会留下幽灵边）。 */
+  release(from, to) {
+    const state = this.state()
+    state.waits = state.waits.filter(wait => !(wait.from === from && wait.to === to))
+    this.store.save(state)
+  }
+
+  /** Bot 被删除时，清掉与它相关的所有边。 */
+  releaseAll(botId) {
+    const state = this.state()
+    const before = state.waits.length
+    state.waits = state.waits.filter(wait => wait.from !== botId && wait.to !== botId)
+    if (state.waits.length !== before) this.store.save(state)
+  }
+}

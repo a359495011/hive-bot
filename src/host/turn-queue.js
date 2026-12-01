@@ -43,6 +43,9 @@ const STALLED_MS = 600 * SECOND
 /** 单条任务最多尝试几次，超过锁 discarded。 */
 const MAX_ATTEMPTS = 4
 
+/** 三档优先级：数字越小越先出队（对齐 DS Bot 的 foreground/interactive/background）。 */
+export const PRIORITY_RANK = { foreground: 0, interactive: 1, background: 2 }
+
 /**
  * 每个 Bot 一条队列的投递调度器。
  */
@@ -292,6 +295,7 @@ export class TurnQueue {
       groupId: input.groupId,
       hops: input.hops ?? 0,
       state: TaskState.QUEUED,
+      priority: input.priority ?? 'interactive',
       attempts: 0,
       retries: 0,
       createdAt: now,
@@ -361,8 +365,12 @@ export class TurnQueue {
       this.mergeIfBacklogged(bot)
     }
 
+    // 出队顺序：先按优先级档位，再按入队时间（对齐 DS Bot 的 dispatch 索引）
     const list = this.bucket(bot.id)
-    const task = list.find(item => item.state === TaskState.QUEUED)
+    const task = list
+      .filter(item => item.state === TaskState.QUEUED)
+      .sort((a, b) => (PRIORITY_RANK[a.priority ?? 'interactive'] - PRIORITY_RANK[b.priority ?? 'interactive'])
+        || (a.createdAt - b.createdAt))[0]
     if (task === undefined) return
 
     if (this.inflightOf(bot) !== undefined) return

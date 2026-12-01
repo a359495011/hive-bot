@@ -15,6 +15,7 @@ import { BotStore } from './src/host/store.js'
 import { BotManager } from './src/host/bots.js'
 import { GroupService } from './src/host/groups.js'
 import { TurnQueue } from './src/host/turn-queue.js'
+import { WaitGraph } from './src/host/wait-graph.js'
 
 /** 包版本，出现在自检与日志里。 */
 const VERSION = '0.2.0'
@@ -61,6 +62,7 @@ export function apply(ctx, config = {}) {
     dequeueTimeoutMs: 60_000,
   }, log)
   const groups = new GroupService(bots, store, { maxHops: 3, queue }, log)
+  const waits = new WaitGraph(store, log)
 
   // 回合边界出队：pre-step 一次只认领一条；回合结束再放行下一条。
   ctx.on('agent/pre-step', async (payload, next) => {
@@ -514,6 +516,85 @@ export function apply(ctx, config = {}) {
     async execute(args) {
       const bot = bots.setOnline(args?.botId, args?.online === true)
       return { bot: bot.name, online: bot.offline !== true }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_call',
+    description: `让一个 Bot 调用另一个 Bot 并**等结果**。建等待边前做环检测：会形成「互相等待」时直接拒绝，不让两个 Bot 卡死。`,
+    parameters: {
+      to: { type: 'string', required: true, description: '被调用的 Bot 名字或 id。' },
+      text: { type: 'string', required: true, description: '要交给它的事。' },
+      timeoutMs: { type: 'number', description: '等待上限毫秒，默认 180000。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          from: { type: 'string', required: true },
+          to: { type: 'string', required: true },
+          reply: { type: 'string', required: true },
+          settled: { type: 'boolean', required: true },
+          elapsedMs: { type: 'number', required: true },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: value.reply === '' ? '（没有可见回复）' : value.reply }],
+    },
+    async execute(args, exec) {
+      const caller = exec?.agent === undefined ? undefined : bots.findBySession(exec.agent.id)
+      const target = bots.find(args?.to)
+      if (target === undefined) throw new Error(`没有这个 Bot：${args?.to}`)
+      if (caller !== undefined) waits.acquire(caller.id, target.id, 'call')
+      try {
+        const result = await bots.send({
+          botId: target.name,
+          text: args?.text,
+          ...args?.timeoutMs === undefined ? {} : { timeoutMs: args.timeoutMs },
+        })
+        return {
+          from: caller?.name ?? '人',
+          to: target.name,
+          reply: result.reply,
+          settled: result.settled,
+          elapsedMs: result.elapsedMs,
+        }
+      } finally {
+        if (caller !== undefined) waits.release(caller.id, target.id)
+      }
+    },
+    timeoutMs: 200_000,
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_waits',
+    description: `查看 ${brand} 当前的等待图（谁在等谁），用于排查「互相等待」。`,
+    parameters: {},
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          waits: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                from: { type: 'string', required: true },
+                to: { type: 'string', required: true },
+                kind: { type: 'string', required: true },
+                at: { type: 'number', required: true },
+              },
+            },
+          },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value.waits, null, 2) }],
+    },
+    async execute() {
+      return { waits: waits.edges() }
     },
   }))
 
