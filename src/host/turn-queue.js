@@ -174,8 +174,9 @@ export class TurnQueue {
 
   /**
    * orphan → 回队列**队尾**。
-   * 不在这里投递：出队必须由正常调度决定（回合边界前的 pump / 空闲时的清扫），
-   * 否则「重试」就绕过了单飞与节流。
+   * - 目标不可达：直接抛 UNREACHABLE，不入队（别制造一条注定超时的任务）。
+   * - 重试次数上限 4：第 4 次重试直接锁 discarded，不再回队。
+   * - 不在这里投递：出队交正常调度（pump / 回合边界），否则绕过单飞与节流。
    */
   retry(taskId) {
     const state = this.state()
@@ -184,19 +185,36 @@ export class TurnQueue {
     const bot = this.bots.find(task.botId)
     if (bot === undefined) throw new Error(`任务对应的 Bot 已不存在：${task.botId}`)
 
+    // 前置可达性校验
+    if (this.bots.statusOf(bot) === 'offline') {
+      const error = new Error(`目标 Bot 当前不可达（offline）：${bot.name}`)
+      error.code = 'UNREACHABLE'
+      throw error
+    }
+
+    task.retries = (task.retries ?? 0) + 1
+    if (task.retries >= MAX_ATTEMPTS) {
+      task.state = TaskState.DISCARDED
+      task.discardedAt = Date.now()
+      task.discardReason = 'retries-exhausted'
+      this.store.save(state)
+      this.log.warn('重试 %d 次仍失败 → discarded：%s', task.retries, bot.name)
+      return { taskId: task.id, state: task.state }
+    }
+
     state.orphans = state.orphans.filter(entry => entry !== task)
     task.state = TaskState.QUEUED
     task.attempts = 0
     task.createdAt = Date.now()
+    task.lastProgressAt = Date.now()
     task.deadline = Date.now() + STALLED_MS
     delete task.error
     delete task.orphanedAt
     task.requeuedAt = Date.now()
     state.queue.push(task)
-    // 放队尾；是否立刻出队由 pump 按空闲/单飞/节流自行判断，这里不主动触发
     this.bucket(bot.id).push(task)
     this.store.save(state)
-    this.log.info('orphan 回队列队尾：%s -> %s（等回合边界出队）', taskId, bot.name)
+    this.log.info('orphan 回队列队尾：%s -> %s（第 %d 次重试，等调度出队）', taskId, bot.name, task.retries)
     return { taskId: task.id, state: task.state }
   }
 
@@ -268,7 +286,9 @@ export class TurnQueue {
       hops: input.hops ?? 0,
       state: TaskState.QUEUED,
       attempts: 0,
+      retries: 0,
       createdAt: now,
+      lastProgressAt: now,
       deadline: now + STALLED_MS,
     }
     list.push(task)
@@ -337,22 +357,23 @@ export class TurnQueue {
     const task = list.find(item => item.state === TaskState.QUEUED)
     if (task === undefined) return
 
-    if (this.inflightOf(bot) !== undefined) return
+    if (this.inflightOf(bot) !== undefined) { this.touchProgress(bot.id); return }
 
-    // 离线 Bot：消息留队，等上线或超时（超时由 sweep 处理）
+    // 离线 Bot：消息留队，等上线或超时（超时由 sweep 按 unreachable 处理）
     if (this.bots.statusOf(bot) === 'offline') {
       this.log.info('%s 离线，%d 条留队', bot.name, list.filter(t => t.state === TaskState.QUEUED).length)
       return
     }
 
     if (this.isBusy(bot)) {
+      this.touchProgress(bot.id)
       this.log.info('%s 正在跑回合，留队等边界', bot.name)
       return
     }
 
-    // 节流：超了就下一轮再试
+    // 节流：超了就下一轮再试；队列还活着，算进展，不参与超时计时
     if (this.consumedLastMinute(bot) >= this.throttlePerMinute) {
-      this.log.warn('%s 触发节流（%d/分钟），留队', bot.name, this.throttlePerMinute)
+      this.touchProgress(bot.id)
       return
     }
 
@@ -361,6 +382,7 @@ export class TurnQueue {
       task.state = TaskState.INFLIGHT
       task.attempts += 1
       task.inflightAt = Date.now()
+      task.lastProgressAt = Date.now()
       this.markConsumed(bot)
 
       const result = await this.bots.deliver(bot, { text: task.text, traceId: task.traceId })
@@ -386,41 +408,64 @@ export class TurnQueue {
     }
   }
 
-  /** 6. 清扫：两档超时（不可达 60s / 滞留 600s）+ 继续踩油门。 */
+  /** 6. 清扫：进展制超时（unreachable 60s / stalled 600s 无进展）+ 继续踩油门。 */
   sweep() {
     const now = Date.now()
     let changed = false
     for (const [botId, list] of this.queues) {
       const bot = this.bots.find(botId)
-      const offline = bot !== undefined && this.bots.statusOf(bot) === 'offline'
+      if (bot === undefined) continue
+      const status = this.bots.statusOf(bot)
+      const offline = status === 'offline'
 
       for (const task of list) {
-        // 已发出但一直没进回合：按「滞留」处理
+        // 已发出但一直没进回合：按「无进展」处理
         if (task.state === TaskState.INFLIGHT) {
-          if (now - (task.inflightAt ?? task.createdAt) < UNREACHABLE_MS) continue
+          if (now - (task.lastProgressAt ?? task.inflightAt ?? task.createdAt) < UNREACHABLE_MS) continue
           task.state = TaskState.FAILED
           task.error = 'stalled'
           task.timedOutAt = now
           changed = true
-          this.log.warn('已发出 %ds 未进回合 → failed:stalled（%s）', Math.round(UNREACHABLE_MS / 1000), botId)
+          this.log.warn('已发出 %ds 无进展 → failed:stalled（%s）', Math.round(UNREACHABLE_MS / 1000), botId)
           continue
         }
         if (task.state !== TaskState.QUEUED) continue
 
-        // 两档判定：离线走短档(unreachable)，否则走长档(stalled)
-        const limit = offline ? UNREACHABLE_MS : STALLED_MS
-        if (now - task.createdAt < limit) continue
+        // 不可达：从入队算 60 秒，等也没用
+        if (offline) {
+          if (now - task.createdAt < UNREACHABLE_MS) continue
+          task.state = TaskState.FAILED
+          task.error = 'unreachable'
+          task.timedOutAt = now
+          changed = true
+          this.log.warn('离线 %ds 未投 → failed:unreachable（%s）', Math.round(UNREACHABLE_MS / 1000), botId)
+          if (this.splitBack(task, bot) > 0) changed = true
+          continue
+        }
+
+        // 可达：只看「多久没有进展」。正常排队/节流等待会被 pump 刷新，永不计时。
+        if (now - (task.lastProgressAt ?? task.createdAt) < STALLED_MS) continue
         task.state = TaskState.FAILED
-        task.error = offline ? 'unreachable' : 'stalled'
+        task.error = 'stalled'
         task.timedOutAt = now
         changed = true
-        this.log.warn('%ds 未出队 → failed:%s（%s）', Math.round(limit / 1000), task.error, botId)
-        if (bot !== undefined && this.splitBack(task, bot) > 0) changed = true
+        this.log.warn('%ds 无进展 → failed:stalled（%s）', Math.round(STALLED_MS / 1000), botId)
+        if (this.splitBack(task, bot) > 0) changed = true
       }
-      if (bot !== undefined) void this.pump(bot)
+      void this.pump(bot)
     }
     if (changed) this.store.save(this.state())
     this.prune()
+  }
+
+  /**
+   * 刷新该 Bot 所有排队任务的「最近进展」时间。
+   * 出队、被忙/被节流挡住都算进展——队列还活着，只是还没轮到。
+   */
+  touchProgress(botId, now = Date.now()) {
+    for (const task of this.bucket(botId)) {
+      if (task.state === TaskState.QUEUED || task.state === TaskState.INFLIGHT) task.lastProgressAt = now
+    }
   }
 
   /** 1. 保留上限：state.queue 里只留最近 keepSettled 条已完成记录。 */
