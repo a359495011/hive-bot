@@ -190,3 +190,18 @@ text      = @BotB orphan 验证…
 2. `orphan` 只能查看，没有「重新入队」入口（需人工决定是否重投）。
 3. pre-step 仍未用于拒批。
 
+## 四、阶段 3 工作流编排（自测已过，端到端待安装）
+
+本段只登记状态，验收口径全部在 `docs/WORKFLOW.md` 第八节（W1–W7），避免两处各写一套。
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 纯函数 + 状态机自测 | ✅ 39 项全过 | `node tools/workflow-selftest.mjs` |
+| W1 DAG 四边（A→B、A→C、B+C→D） | ✅ 内存桩跑通 | 同上：`run.fanOut` / `run.joinWaitsAll` / `run.joinStarted` / `run.succeeded` |
+| W2 成环拒绝 | ✅ | `validate.cycleRejected`，报 `a → b → a` |
+| W3 abort / W4 skip / W5 retry | ✅ | `abort.*` / `skip.*` / `retry.*` 各三条断言 |
+| W6 工作流节点不被合并 | ⏳ 待真宿主 | `noMerge` 已落 `turn-queue.js:mergeIfBacklogged` |
+| W7 运行中重启 → interrupted | ⏳ 待真宿主 | `WorkflowRunner.restore()` |
+
+提交 `1f27295`，已推 `origin/main`。
+
