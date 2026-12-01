@@ -76,12 +76,25 @@ export class BotManager {
       id: bot.id,
       name: bot.name,
       instructions: bot.instructions ?? '',
-      model: typeof bot.model === 'string' ? bot.model : JSON.stringify(bot.model ?? {}),
+      model: this.modelOf(bot),
       status: this.statusOf(bot),
       online: bot.offline !== true,
       createdAt: bot.createdAt,
       updatedAt: bot.updatedAt ?? bot.createdAt,
     }))
+  }
+
+  /** 模型路由统一解析成结构体（老数据可能是 JSON 字符串）。 */
+  modelOf(bot) {
+    const raw = bot.model
+    if (raw !== null && typeof raw === 'object') return { ...raw }
+    if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw)
+        if (parsed !== null && typeof parsed === 'object') return parsed
+      } catch { /* 解析失败就退回默认 */ }
+    }
+    return { provider: '', model: '' }
   }
 
   /** 按 id 找 Bot 元数据。 */

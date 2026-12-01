@@ -33,6 +33,15 @@ export const TaskState = {
 const SECOND = 1000
 const MINUTE = 60 * SECOND
 
+/** 不可达（离线/会话起不来）的超时：短，因为等也没用。 */
+const UNREACHABLE_MS = 60 * SECOND
+
+/** 可达但没人消费（stalled）的超时：长，给队列和调度留余量。 */
+const STALLED_MS = 600 * SECOND
+
+/** 单条任务最多尝试几次，超过锁 discarded。 */
+const MAX_ATTEMPTS = 4
+
 /**
  * 每个 Bot 一条队列的投递调度器。
  */
@@ -45,7 +54,6 @@ export class TurnQueue {
    * @param {number} [options.maxAttempts] - 单条最大尝试次数
    * @param {number} [options.mergeThreshold] - 积压超过几条开始合并
    * @param {number} [options.throttlePerMinute] - 单 Bot 每分钟最多消费几条
-   * @param {number} [options.dequeueTimeoutMs] - 入队后多久没出队算超时
    * @param {number} [options.keepSettled] - state.queue 里保留多少条已完成记录
    * @param {ReturnType<import('@deepseek-ai/cordis').Context['logger']>} log
    */
@@ -54,10 +62,10 @@ export class TurnQueue {
     this.store = store
     this.log = log
     this.maxPerBot = options?.maxPerBot ?? 50
-    this.maxAttempts = options?.maxAttempts ?? 2
+    this.maxAttempts = MAX_ATTEMPTS
     this.mergeThreshold = options?.mergeThreshold ?? 3
     this.throttlePerMinute = options?.throttlePerMinute ?? 6
-    this.dequeueTimeoutMs = options?.dequeueTimeoutMs ?? 60 * SECOND
+
     this.keepSettled = options?.keepSettled ?? 100
 
     /** @type {Map<string, object[]>} botId -> 队列 */
@@ -118,7 +126,7 @@ export class TurnQueue {
     const rows = new Map()
     const touch = (botId) => {
       const name = this.bots.find(botId)?.name ?? botId
-      if (!rows.has(name)) rows.set(name, { bot: name, pending: 0, inflight: 0, delivered: 0, failed: 0, orphan: 0, settled: 0, merged: 0 })
+      if (!rows.has(name)) rows.set(name, { bot: name, pending: 0, inflight: 0, delivered: 0, failed: 0, orphan: 0, settled: 0, merged: 0, discarded: 0 })
       return rows.get(name)
     }
     for (const task of state.queue) {
@@ -130,10 +138,11 @@ export class TurnQueue {
       else if (task.state === TaskState.ORPHAN) row.orphan += 1
       else if (task.state === TaskState.SETTLED) row.settled += 1
       else if (task.state === TaskState.MERGED) row.merged += 1
+      else if (task.state === TaskState.DISCARDED) row.discarded += 1
     }
     for (const task of state.orphans) {
-      if (task.state === TaskState.DISCARDED) continue
-      touch(task.botId).orphan += 1
+      if (task.state === TaskState.DISCARDED) touch(task.botId).discarded += 1
+      else touch(task.botId).orphan += 1
     }
     return [...rows.values()]
   }
@@ -179,7 +188,7 @@ export class TurnQueue {
     task.state = TaskState.QUEUED
     task.attempts = 0
     task.createdAt = Date.now()
-    task.deadline = Date.now() + this.dequeueTimeoutMs
+    task.deadline = Date.now() + STALLED_MS
     delete task.error
     delete task.orphanedAt
     task.requeuedAt = Date.now()
@@ -260,7 +269,7 @@ export class TurnQueue {
       state: TaskState.QUEUED,
       attempts: 0,
       createdAt: now,
-      deadline: now + this.dequeueTimeoutMs,
+      deadline: now + STALLED_MS,
     }
     list.push(task)
     this.state().queue.push(task)
@@ -299,7 +308,7 @@ export class TurnQueue {
       state: TaskState.QUEUED,
       attempts: 0,
       createdAt: Date.now(),
-      deadline: Date.now() + this.dequeueTimeoutMs,
+      deadline: Date.now() + STALLED_MS,
     }
     for (const task of group) {
       task.state = TaskState.MERGED
@@ -357,37 +366,57 @@ export class TurnQueue {
       const result = await this.bots.deliver(bot, { text: task.text, traceId: task.traceId })
       if (!result.delivered) {
         task.error = result.error
-        task.state = task.attempts < this.maxAttempts ? TaskState.QUEUED : TaskState.FAILED
-        this.log.warn('投递失败（第 %d 次）：%s', task.attempts, String(result.error))
-        if (task.state === TaskState.FAILED) this.splitBack(task, bot)
+        if (task.attempts >= MAX_ATTEMPTS) {
+          task.state = TaskState.DISCARDED
+          task.discardedAt = Date.now()
+          task.discardReason = 'attempts-exhausted'
+          this.log.warn('尝试 %d 次仍失败 → discarded：%s', task.attempts, bot.name)
+        } else {
+          task.state = TaskState.QUEUED
+          this.log.warn('投递失败（第 %d 次）：%s', task.attempts, String(result.error))
+        }
+        if (task.state === TaskState.DISCARDED) this.splitBack(task, bot)
       }
     } catch (error) {
       task.error = String(error)
-      task.state = task.attempts < this.maxAttempts ? TaskState.QUEUED : TaskState.FAILED
+      task.state = task.attempts >= MAX_ATTEMPTS ? TaskState.DISCARDED : TaskState.QUEUED
     } finally {
       this.locked.delete(bot.id)
       this.store.save(this.state())
     }
   }
 
-  /** 6. 清扫：入队超时 → failed；并继续踩油门。 */
+  /** 6. 清扫：两档超时（不可达 60s / 滞留 600s）+ 继续踩油门。 */
   sweep() {
     const now = Date.now()
     let changed = false
     for (const [botId, list] of this.queues) {
+      const bot = this.bots.find(botId)
+      const offline = bot !== undefined && this.bots.statusOf(bot) === 'offline'
+
       for (const task of list) {
+        // 已发出但一直没进回合：按「滞留」处理
+        if (task.state === TaskState.INFLIGHT) {
+          if (now - (task.inflightAt ?? task.createdAt) < UNREACHABLE_MS) continue
+          task.state = TaskState.FAILED
+          task.error = 'stalled'
+          task.timedOutAt = now
+          changed = true
+          this.log.warn('已发出 %ds 未进回合 → failed:stalled（%s）', Math.round(UNREACHABLE_MS / 1000), botId)
+          continue
+        }
         if (task.state !== TaskState.QUEUED) continue
-        if (now - task.createdAt < this.dequeueTimeoutMs) continue
+
+        // 两档判定：离线走短档(unreachable)，否则走长档(stalled)
+        const limit = offline ? UNREACHABLE_MS : STALLED_MS
+        if (now - task.createdAt < limit) continue
         task.state = TaskState.FAILED
-        task.error = 'timeout'
+        task.error = offline ? 'unreachable' : 'stalled'
         task.timedOutAt = now
         changed = true
-        this.log.warn('入队 %ds 未出队 → failed:timeout（%s）', Math.round(this.dequeueTimeoutMs / 1000), botId)
-        // 合并任务超时：把原始消息拆回队列，别把 3 条锁死在 merged
-        const failedBot = this.bots.find(botId)
-        if (failedBot !== undefined && this.splitBack(task, failedBot) > 0) changed = true
+        this.log.warn('%ds 未出队 → failed:%s（%s）', Math.round(limit / 1000), task.error, botId)
+        if (bot !== undefined && this.splitBack(task, bot) > 0) changed = true
       }
-      const bot = this.bots.find(botId)
       if (bot !== undefined) void this.pump(bot)
     }
     if (changed) this.store.save(this.state())
@@ -424,7 +453,7 @@ export class TurnQueue {
       original.splitBack = true
       original.attempts = 0
       original.createdAt = Date.now()
-      original.deadline = Date.now() + this.dequeueTimeoutMs
+      original.deadline = Date.now() + STALLED_MS
       delete original.mergedInto
       delete original.error
       if (!list.includes(original)) list.push(original)

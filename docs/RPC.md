@@ -25,8 +25,9 @@
 | `INVALID_ARG` | 参数缺失/类型错/空串 | 「参数不对」 |
 | `NOT_FOUND` | Bot / 群 / 任务 / 成员不存在 | 「找不到了」 |
 | `QUEUE_FULL` | 单 Bot 待投超上限（默认 50） | 「它忙不过来，稍后再发」 |
-| `TIMEOUT` | 任务 60 秒未出队 | 「超时未处理」 |
-| `UNREACHABLE` | Bot 离线 / 会话起不来 | 「Bot 离线」 |
+| `TIMEOUT` | 超过约定窗口仍未处理（`agents.send` 等同步等待） | 「超时未处理」 |
+| `UNREACHABLE` | Bot 离线、会话起不来（队列里 60 秒判死） | 「Bot 离线」 |
+| `STALLED` | 可达但一直没人消费（队列里 600 秒判死） | 「卡住了，没人处理」 |
 | `FORBIDDEN` | 无权限（多租户、只读令牌） | 「没有权限」 |
 | `DUPLICATE` | `idempotencyKey` 命中，操作未重复执行 | 不提示，按成功处理 |
 | `UNSUPPORTED` | v0.2 预留方法未实现 | 「当前版本不支持」 |

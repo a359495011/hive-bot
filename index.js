@@ -145,7 +145,7 @@ export function apply(ctx, config = {}) {
     },
     async execute(args) {
       const bot = await bots.create(args ?? {})
-      return { id: bot.id, name: bot.name, sessionId: bot.sessionId, model: JSON.stringify(bot.model) }
+      return { id: bot.id, name: bot.name, sessionId: bot.sessionId, model: JSON.stringify(bots.modelOf(bot)) }
     },
   }))
 
@@ -168,7 +168,16 @@ export function apply(ctx, config = {}) {
                 id: { type: 'string', required: true },
                 name: { type: 'string', required: true },
                 instructions: { type: 'string', required: true },
-                model: { type: 'string', required: true },
+                model: {
+                  type: 'object',
+                  required: true,
+                  additionalProperties: false,
+                  properties: {
+                    provider: { type: 'string', required: true },
+                    model: { type: 'string', required: true },
+                    reasoningEffort: { type: 'string' },
+                  },
+                },
                 status: { type: 'string', required: true },
                 online: { type: 'boolean', required: true },
                 createdAt: { type: 'number', required: true },
@@ -382,6 +391,7 @@ export function apply(ctx, config = {}) {
                 orphan: { type: 'number', required: true },
                 settled: { type: 'number', required: true },
                 merged: { type: 'number', required: true },
+                discarded: { type: 'number', required: true },
               },
             },
           },

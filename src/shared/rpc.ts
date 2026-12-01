@@ -19,6 +19,7 @@ export const ErrorCode = {
   QUEUE_FULL: 'QUEUE_FULL',
   TIMEOUT: 'TIMEOUT',
   UNREACHABLE: 'UNREACHABLE',
+  STALLED: 'STALLED',
   FORBIDDEN: 'FORBIDDEN',
   DUPLICATE: 'DUPLICATE',
   UNSUPPORTED: 'UNSUPPORTED',
@@ -56,11 +57,17 @@ export interface Paged<T> {
 
 export type BotStatus = 'running' | 'idle' | 'cold' | 'offline'
 
+export interface ModelRoute {
+  provider: string
+  model: string
+  reasoningEffort?: string
+}
+
 export interface BotView {
   id: string
   name: string
   instructions: string
-  model: string
+  model: ModelRoute
   status: BotStatus
   online: boolean
   createdAt: number
@@ -79,6 +86,7 @@ export interface QueueCounts {
   orphan: number
   settled: number
   merged: number
+  discarded: number
 }
 
 export interface QueueTaskView {
