@@ -179,27 +179,36 @@ export function apply(ctx, config = {}) {
     }
   }
   const webServer = ctx.get('webServer')
+  /** 路由注册结果：诊断用（hive_diag 读取）。 */
+  let routeStatus = 'no-webserver'
   if (webServer !== undefined && typeof webServer.register === 'function') {
-    ctx.effect(() => webServer.register({
-      kind: 'prefix',
-      path: '/hive',
-      handler: (req, res) => {
-        try {
-          if ((req.method ?? 'GET') !== 'GET') {
-            res.writeHead(405, { allow: 'GET', 'content-type': 'application/json; charset=utf-8' })
-            res.end(JSON.stringify({ error: 'method-not-allowed' }))
-            return
+    routeStatus = 'registering'
+    try {
+      ctx.effect(() => webServer.register({
+        kind: 'prefix',
+        path: '/hive',
+        handler: (req, res) => {
+          try {
+            if ((req.method ?? 'GET') !== 'GET') {
+              res.writeHead(405, { allow: 'GET', 'content-type': 'application/json; charset=utf-8' })
+              res.end(JSON.stringify({ error: 'method-not-allowed' }))
+              return
+            }
+            const body = JSON.stringify(statusPayload())
+            res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+            res.end(body)
+          } catch (error) {
+            res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' })
+            res.end(JSON.stringify({ error: 'internal', message: String(error) }))
           }
-          const body = JSON.stringify(statusPayload())
-          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-          res.end(body)
-        } catch (error) {
-          res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' })
-          res.end(JSON.stringify({ error: 'internal', message: String(error) }))
-        }
-      },
-    }))
-    log.info('Hive 状态路由已注册：GET /hive/status')
+        },
+      }))
+      routeStatus = 'registered'
+      log.info('Hive 状态路由已注册：GET /hive/status')
+    } catch (error) {
+      routeStatus = 'error: ' + String(error)
+      log.warn('状态路由注册失败：%s', String(error))
+    }
   } else {
     log.info('宿主没有 webServer 服务，面板数据路由未注册（仅面板骨架可用）')
   }
@@ -954,6 +963,37 @@ export function apply(ctx, config = {}) {
     async execute(args) {
       const limit = Math.min(Math.max(args?.limit ?? 20, 1), 50)
       return { total: alerts.length, items: alerts.slice(-limit) }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_diag',
+    description: `${brand} 诊断：宿主是否提供 webServer、面板数据路由是否注册成功、当前 Bot 与队列概况。`,
+    parameters: {},
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          webServer: { type: 'boolean', required: true },
+          route: { type: 'string', required: true },
+          bots: { type: 'number', required: true },
+          pending: { type: 'number', required: true },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: `webServer=${value.webServer} · route=${value.route} · bots=${value.bots} · pending=${value.pending}`,
+      }],
+    },
+    async execute() {
+      const counts = queue.counts()
+      return {
+        webServer: ctx.get('webServer') !== undefined,
+        route: routeStatus,
+        bots: bots.state.bots.length,
+        pending: counts.reduce((acc, row) => acc + row.pending, 0),
+      }
     },
   }))
 
