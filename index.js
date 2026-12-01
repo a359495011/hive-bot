@@ -53,7 +53,13 @@ export function apply(ctx, config = {}) {
   }
 
   const bots = new BotManager(ctx, store, defaults, log)
-  const queue = new TurnQueue(bots, store, { maxPerBot: 50, maxAttempts: 2 }, log)
+  const queue = new TurnQueue(bots, store, {
+    maxPerBot: 50,
+    maxAttempts: 2,
+    mergeThreshold: 3,
+    throttlePerMinute: 6,
+    dequeueTimeoutMs: 60_000,
+  }, log)
   const groups = new GroupService(bots, store, { maxHops: 3, queue }, log)
 
   // 回合边界出队：pre-step 一次只认领一条；回合结束再放行下一条。
@@ -383,6 +389,63 @@ export function apply(ctx, config = {}) {
     },
     async execute() {
       return { bots: queue.counts() }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_queue_orphans',
+    description: `列出 ${brand} 队列里重启残留（orphan）的任务，含原文与时间，确认没有消息被静默丢弃。`,
+    parameters: {},
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          orphans: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                taskId: { type: 'string', required: true },
+                bot: { type: 'string', required: true },
+                text: { type: 'string', required: true },
+                messageId: { type: 'string' },
+                orphanedAt: { type: 'number' },
+              },
+            },
+          },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value.orphans, null, 2) }],
+    },
+    async execute() {
+      return { orphans: queue.orphans() }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_bot_set_online',
+    description: `让 ${brand} 的某个 Bot 上线或下线。下线后它不再消费队列（消息留队直到超时），用于排障与验收。`,
+    parameters: {
+      botId: { type: 'string', required: true, description: 'Bot 的 id 或名字。' },
+      online: { type: 'boolean', required: true, description: 'true 上线，false 下线。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          bot: { type: 'string', required: true },
+          online: { type: 'boolean', required: true },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: `${value.bot} 现在${value.online ? '在线' : '离线'}` }],
+    },
+    async execute(args) {
+      const bot = bots.setOnline(args?.botId, args?.online === true)
+      return { bot: bot.name, online: bot.offline !== true }
     },
   }))
 

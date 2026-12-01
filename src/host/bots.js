@@ -92,11 +92,26 @@ export class BotManager {
     return this.state.bots.find(bot => bot.sessionId === sessionId)
   }
 
-  /** 当前状态：running / idle / cold（没起会话就是 cold）。 */
+  /** 当前状态：running / idle / cold（没起会话）/ offline（主动下线）。 */
   statusOf(bot) {
+    if (bot.offline === true) return 'offline'
     const handle = this.live.get(bot.id)
     if (handle === undefined) return 'cold'
     return handle.agent.status
+  }
+
+  /**
+   * 上线/下线一个 Bot。下线后队列里的消息不会被消费（用于构造「永不消费队列」做超时验证）。
+   * @param {string} botId
+   * @param {boolean} online
+   */
+  setOnline(botId, online) {
+    const bot = this.find(botId)
+    if (bot === undefined) throw new Error(`没有这个 Bot：${botId}`)
+    bot.offline = !online
+    bot.updatedAt = Date.now()
+    this.store.save(this.state)
+    return bot
   }
 
   /**

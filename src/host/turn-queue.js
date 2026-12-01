@@ -1,17 +1,20 @@
 /**
  * TurnQueue：每 Bot 一条独立队列，消息在**回合边界**才真正进回合。
  *
- * 语义（对应七条硬约束）：
+ * 语义（七条硬约束 + 刷屏规则）：
  *   1. 每 Bot 一条队列（Map<botId, task[]>），无全局队列。
  *   2. 一次 pre-step 只认领一条任务。
- *   3. 单飞：同一 Bot 同一时刻只有一个 inflight 任务、一次投递尝试。
- *   4. 幂等：入队按 `messageId+botId` 查重；出队置 inflight；失败可重入队列。
- *   5. 查询：counts() 返回 pending / inflight / delivered / failed / orphan。
- *   6. 超时：inflight 后 60 秒仍未进回合 → failed，error="timeout"。
- *   7. 重启：残留的 queued / inflight 一律标 orphan 保留，绝不静默丢弃。
+ *   3. 单飞：同一 Bot 同一时刻只有一个 inflight 任务。
+ *   4. 幂等：按 `messageId+botId` 查重；失败可重入。
+ *   5. 查询：counts() / orphans()。
+ *   6. 超时：**入队即计时**，60 秒未出队 → failed，error="timeout"。
+ *   7. 重启：残留 queued/inflight → orphan，保留可查。
  *
- * 关键点：`delivered` 不是「调了 followup」，而是 `agent/pre-step` 确认这条消息
- * 真的进了回合。Bot 正在跑长任务时，新消息只能停在 queued。
+ * 刷屏规则：
+ *   - 合并：同一 Bot 待投超过 mergeThreshold(3) 条时，最老的前 N 条合并成一条投递，
+ *     保留 mergedFrom 里的原始 messageId 列表；合并后**只回一次**。
+ *   - 节流：单 Bot 每 60 秒最多消费 throttlePerMinute(6) 条，超出原地留队（降级），
+ *     时间戳落盘，重启不清零。
  *
  * @module @local/hive-bot/host/turn-queue
  */
@@ -24,10 +27,11 @@ export const TaskState = {
   SETTLED: 'settled',
   FAILED: 'failed',
   ORPHAN: 'orphan',
+  MERGED: 'merged',
 }
 
-/** 未出队的超时阈值。 */
-const DEQUEUE_TIMEOUT_MS = 60_000
+const SECOND = 1000
+const MINUTE = 60 * SECOND
 
 /**
  * 每个 Bot 一条队列的投递调度器。
@@ -37,8 +41,12 @@ export class TurnQueue {
    * @param {import('./bots.js').BotManager} bots
    * @param {import('./store.js').BotStore} store
    * @param {object} options
-   * @param {number} [options.maxPerBot] - 单 Bot 待投上限，满了明确拒绝
+   * @param {number} [options.maxPerBot] - 单 Bot 待投上限
    * @param {number} [options.maxAttempts] - 单条最大尝试次数
+   * @param {number} [options.mergeThreshold] - 积压超过几条开始合并
+   * @param {number} [options.throttlePerMinute] - 单 Bot 每分钟最多消费几条
+   * @param {number} [options.dequeueTimeoutMs] - 入队后多久没出队算超时
+   * @param {number} [options.keepSettled] - state.queue 里保留多少条已完成记录
    * @param {ReturnType<import('@deepseek-ai/cordis').Context['logger']>} log
    */
   constructor(bots, store, options, log) {
@@ -47,18 +55,26 @@ export class TurnQueue {
     this.log = log
     this.maxPerBot = options?.maxPerBot ?? 50
     this.maxAttempts = options?.maxAttempts ?? 2
-    /** @type {Map<string, object[]>} botId -> 该 Bot 的队列 */
+    this.mergeThreshold = options?.mergeThreshold ?? 3
+    this.throttlePerMinute = options?.throttlePerMinute ?? 6
+    this.dequeueTimeoutMs = options?.dequeueTimeoutMs ?? 60 * SECOND
+    this.keepSettled = options?.keepSettled ?? 100
+
+    /** @type {Map<string, object[]>} botId -> 队列 */
     this.queues = new Map()
     /** @type {Set<string>} 单飞锁 */
     this.locked = new Set()
-    /** @type {Map<string, NodeJS.Timeout>} taskId -> 超时计时器 */
-    this.timers = new Map()
+
     this.restore()
+    // 定时清扫：入队超时 + 继续出队（离线/被节流的队列不会被 pump 唤醒）
+    this.sweeper = setInterval(() => this.sweep(), 5 * SECOND)
+    this.sweeper.unref?.()
   }
 
   state() {
     const state = this.store.state ?? this.store.load()
     state.queue ??= []
+    state.throttle ??= {}
     return state
   }
 
@@ -68,7 +84,7 @@ export class TurnQueue {
     return list
   }
 
-  /** 7. 重启扫描：残留任务标 orphan 保留，不删。 */
+  /** 7. 重启扫描：queued / inflight → orphan，保留不删。 */
   restore() {
     const state = this.state()
     let orphans = 0
@@ -79,32 +95,43 @@ export class TurnQueue {
       task.orphanedAt = Date.now()
       orphans += 1
     }
-    if (orphans > 0) this.log.warn('队列恢复：%d 条残留任务标记为 orphan（保留可查）', orphans)
+    if (orphans > 0) this.log.warn('队列恢复：%d 条残留任务标记为 orphan', orphans)
     this.store.save(state)
   }
 
-  /** 5. 计数查询。 */
+  /** 5. 计数。 */
   counts() {
-    const state = this.state()
-    const byBot = new Map()
-    for (const task of state.queue) {
-      const bot = this.bots.find(task.botId)
-      const name = bot?.name ?? task.botId
-      if (!byBot.has(name)) {
-        byBot.set(name, { bot: name, pending: 0, inflight: 0, delivered: 0, failed: 0, orphan: 0, settled: 0 })
-      }
-      const row = byBot.get(name)
+    const rows = new Map()
+    for (const task of this.state().queue) {
+      const name = this.bots.find(task.botId)?.name ?? task.botId
+      if (!rows.has(name)) rows.set(name, { bot: name, pending: 0, inflight: 0, delivered: 0, failed: 0, orphan: 0, settled: 0, merged: 0 })
+      const row = rows.get(name)
       if (task.state === TaskState.QUEUED) row.pending += 1
       else if (task.state === TaskState.INFLIGHT) row.inflight += 1
       else if (task.state === TaskState.DELIVERED) row.delivered += 1
       else if (task.state === TaskState.FAILED) row.failed += 1
       else if (task.state === TaskState.ORPHAN) row.orphan += 1
       else if (task.state === TaskState.SETTLED) row.settled += 1
+      else if (task.state === TaskState.MERGED) row.merged += 1
     }
-    return [...byBot.values()]
+    return [...rows.values()]
   }
 
-  /** 4. 幂等键。 */
+  /** 7'. orphan 明细：哪几条、原文、什么时候留下的。 */
+  orphans() {
+    return this.state().queue
+      .filter(task => task.state === TaskState.ORPHAN)
+      .map(task => ({
+        taskId: task.id,
+        key: task.key,
+        bot: this.bots.find(task.botId)?.name ?? task.botId,
+        text: task.text,
+        messageId: task.messageId,
+        traceId: task.traceId,
+        orphanedAt: task.orphanedAt,
+      }))
+  }
+
   keyOf(messageId, botId) {
     return `${messageId}:${botId}`
   }
@@ -113,8 +140,25 @@ export class TurnQueue {
     return this.state().queue.some(task => task.key === this.keyOf(messageId, botId))
   }
 
+  /** 节流：最近一分钟该 Bot 已消费几条（落盘）。 */
+  consumedLastMinute(bot) {
+    const state = this.state()
+    const now = Date.now()
+    const list = (state.throttle[bot.id] ?? []).filter(time => now - time < MINUTE)
+    state.throttle[bot.id] = list
+    return list.length
+  }
+
+  markConsumed(bot) {
+    const state = this.state()
+    const list = state.throttle[bot.id] ?? []
+    list.push(Date.now())
+    state.throttle[bot.id] = list
+    this.store.save(state)
+  }
+
   /**
-   * 入队：先去重，再看队列余量；不立刻投递。
+   * 入队。超时从这里开始计时（6）。
    * @param {object} bot
    * @param {{text:string, messageId?:string, traceId?:string, groupId?:string, hops?:number}} input
    */
@@ -131,8 +175,9 @@ export class TurnQueue {
       return { accepted: false, reason: `queue-full(${this.maxPerBot})`, key }
     }
 
+    const now = Date.now()
     const task = {
-      id: `task-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      id: `task-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       key,
       botId: bot.id,
       text: input.text,
@@ -142,7 +187,8 @@ export class TurnQueue {
       hops: input.hops ?? 0,
       state: TaskState.QUEUED,
       attempts: 0,
-      createdAt: Date.now(),
+      createdAt: now,
+      deadline: now + this.dequeueTimeoutMs,
     }
     list.push(task)
     this.state().queue.push(task)
@@ -151,31 +197,81 @@ export class TurnQueue {
     return { accepted: true, task, key }
   }
 
-  /** 该 Bot 是否已有 inflight 任务（3. 单飞）。 */
   inflightOf(bot) {
     return this.bucket(bot.id).find(task => task.state === TaskState.INFLIGHT)
   }
 
-  /** 该 Bot 是否正在跑回合。 */
   isBusy(bot) {
     return this.bots.statusOf(bot) === 'running'
   }
 
   /**
-   * 尝试出队：只有「空闲 + 无 inflight」才发送唤醒。真正置 delivered 在 pre-step。
+   * 合并：积压超过阈值时，把最老的前 N 条合成一条，原始条目置 merged 并保留。
+   * @param {object} bot
+   * @returns {object|undefined} 合并出的新任务（已入队）
+   */
+  mergeIfBacklogged(bot) {
+    const list = this.bucket(bot.id)
+    const queued = list.filter(task => task.state === TaskState.QUEUED)
+    if (queued.length <= this.mergeThreshold) return undefined
+
+    const group = queued.slice(0, this.mergeThreshold)
+    const merged = {
+      id: `task-${Date.now().toString(36)}-m${Math.random().toString(36).slice(2, 4)}`,
+      key: `${group.map(task => task.key).join('|')}`,
+      botId: bot.id,
+      text: `[合并 ${group.length} 条] ` + group.map((task, index) => `(${index + 1}) ${task.text}`).join(' '),
+      traceId: group[0].traceId,
+      messageId: group.map(task => task.messageId).filter(Boolean).join(','),
+      mergedFrom: group.map(task => ({ id: task.id, messageId: task.messageId, text: task.text })),
+      state: TaskState.QUEUED,
+      attempts: 0,
+      createdAt: Date.now(),
+      deadline: Date.now() + this.dequeueTimeoutMs,
+    }
+    for (const task of group) {
+      task.state = TaskState.MERGED
+      task.mergedInto = merged.id
+    }
+    list.unshift(merged)
+    this.state().queue.push(merged)
+    this.store.save(this.state())
+    this.log.info('积压 %d 条，合并前 %d 条为一条：%s', queued.length, group.length, bot.name)
+    return merged
+  }
+
+  /**
+   * 出队并投递。单飞 + 节流 + 合并都在这里。
    * @param {object} bot
    */
   async pump(bot) {
     if (this.locked.has(bot.id)) return
+
+    // 合并先于出队：一次说太多不如一次说清楚
+    if (this.bucket(bot.id).filter(task => task.state === TaskState.QUEUED).length > this.mergeThreshold) {
+      this.mergeIfBacklogged(bot)
+    }
+
     const list = this.bucket(bot.id)
     const task = list.find(item => item.state === TaskState.QUEUED)
     if (task === undefined) return
 
-    // 3. 单飞：已有 inflight 就不发第二条
     if (this.inflightOf(bot) !== undefined) return
-    // Bot 正在跑回合：原地等，消息留在 queued
+
+    // 离线 Bot：消息留队，等上线或超时（超时由 sweep 处理）
+    if (this.bots.statusOf(bot) === 'offline') {
+      this.log.info('%s 离线，%d 条留队', bot.name, list.filter(t => t.state === TaskState.QUEUED).length)
+      return
+    }
+
     if (this.isBusy(bot)) {
-      this.log.info('%s 正在跑回合，%d 条留队', bot.name, list.filter(t => t.state === TaskState.QUEUED).length)
+      this.log.info('%s 正在跑回合，留队等边界', bot.name)
+      return
+    }
+
+    // 节流：超了就下一轮再试
+    if (this.consumedLastMinute(bot) >= this.throttlePerMinute) {
+      this.log.warn('%s 触发节流（%d/分钟），留队', bot.name, this.throttlePerMinute)
       return
     }
 
@@ -184,17 +280,15 @@ export class TurnQueue {
       task.state = TaskState.INFLIGHT
       task.attempts += 1
       task.inflightAt = Date.now()
-      this.armTimeout(task, bot)
+      this.markConsumed(bot)
 
       const result = await this.bots.deliver(bot, { text: task.text, traceId: task.traceId })
       if (!result.delivered) {
-        this.clearTimeout(task.id)
         task.error = result.error
         task.state = task.attempts < this.maxAttempts ? TaskState.QUEUED : TaskState.FAILED
         this.log.warn('投递失败（第 %d 次）：%s', task.attempts, String(result.error))
       }
     } catch (error) {
-      this.clearTimeout(task.id)
       task.error = String(error)
       task.state = task.attempts < this.maxAttempts ? TaskState.QUEUED : TaskState.FAILED
     } finally {
@@ -203,45 +297,49 @@ export class TurnQueue {
     }
   }
 
-  /** 6. 超时：inflight 后 60 秒仍未进回合 → failed。 */
-  armTimeout(task, bot) {
-    this.clearTimeout(task.id)
-    const timer = setTimeout(() => {
-      if (task.state !== TaskState.INFLIGHT) return
-      task.state = TaskState.FAILED
-      task.error = 'timeout'
-      task.timedOutAt = Date.now()
-      this.log.warn('出队超时 60s → failed：%s', bot.name)
-      this.store.save(this.state())
-      void this.pump(bot)
-    }, DEQUEUE_TIMEOUT_MS)
-    timer.unref?.()
-    this.timers.set(task.id, timer)
+  /** 6. 清扫：入队超时 → failed；并继续踩油门。 */
+  sweep() {
+    const now = Date.now()
+    let changed = false
+    for (const [botId, list] of this.queues) {
+      for (const task of list) {
+        if (task.state !== TaskState.QUEUED) continue
+        if (now - task.createdAt < this.dequeueTimeoutMs) continue
+        task.state = TaskState.FAILED
+        task.error = 'timeout'
+        task.timedOutAt = now
+        changed = true
+        this.log.warn('入队 %ds 未出队 → failed:timeout（%s）', Math.round(this.dequeueTimeoutMs / 1000), botId)
+      }
+      const bot = this.bots.find(botId)
+      if (bot !== undefined) void this.pump(bot)
+    }
+    if (changed) this.store.save(this.state())
+    this.prune()
   }
 
-  clearTimeout(taskId) {
-    const timer = this.timers.get(taskId)
-    if (timer !== undefined) { clearTimeout(timer); this.timers.delete(taskId) }
+  /** 1. 保留上限：state.queue 里只留最近 keepSettled 条已完成记录。 */
+  prune() {
+    const state = this.state()
+    const finished = [TaskState.SETTLED, TaskState.MERGED, TaskState.FAILED]
+    const done = state.queue.filter(task => finished.includes(task.state))
+    if (done.length <= this.keepSettled) return
+    const drop = new Set(done.slice(0, done.length - this.keepSettled).map(task => task.id))
+    state.queue = state.queue.filter(task => !drop.has(task.id))
+    this.store.save(state)
   }
 
-  /**
-   * 2. pre-step 边界：一次只认领一条 inflight 任务，置 delivered。
-   * @param {object} bot
-   */
+  /** 2. pre-step 边界：一次只认领一条 inflight。 */
   onPreStep(bot) {
     const task = this.inflightOf(bot)
     if (task === undefined) return
-    this.clearTimeout(task.id)
     task.state = TaskState.DELIVERED
     task.deliveredAt = Date.now()
     this.store.save(this.state())
     this.log.info('回合边界出队：%s（%s）', bot.name, task.key)
   }
 
-  /**
-   * 回合结束：delivered → settled，并继续出队下一条。
-   * @param {object} bot
-   */
+  /** 回合结束：delivered → settled，继续出队。 */
   onStatus(bot, status) {
     if (status === 'running') return
     const list = this.bucket(bot.id)
@@ -259,10 +357,8 @@ export class TurnQueue {
     void this.pump(bot)
   }
 
-  /** 卸载：清计时器，不丢状态。 */
   dispose() {
-    for (const timer of this.timers.values()) clearTimeout(timer)
-    this.timers.clear()
+    if (this.sweeper !== undefined) clearInterval(this.sweeper)
     this.store.save(this.state())
   }
 }
