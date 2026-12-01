@@ -89,6 +89,15 @@ export class TurnQueue {
   /** 7. 重启扫描：queued / inflight → 移入独立的 orphans 池（不裁剪、不丢）。 */
   restore() {
     const state = this.state()
+    // 历史兼容：旧版本把 orphan 原地留在 queue 里，这里一并搬进独立池
+    const legacy = state.queue.filter(task => task.state === TaskState.ORPHAN)
+    if (legacy.length > 0) {
+      const ids = new Set(legacy.map(task => task.id))
+      state.queue = state.queue.filter(task => !ids.has(task.id))
+      state.orphans.push(...legacy)
+      this.log.warn('迁移历史 orphan：%d 条移入独立池', legacy.length)
+    }
+
     const leftovers = state.queue.filter(task => task.state === TaskState.QUEUED || task.state === TaskState.INFLIGHT)
     if (leftovers.length === 0) { this.store.save(state); return }
     const ids = new Set(leftovers.map(task => task.id))
