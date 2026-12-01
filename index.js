@@ -16,6 +16,7 @@ import { BotManager } from './src/host/bots.js'
 import { GroupService } from './src/host/groups.js'
 import { TurnQueue } from './src/host/turn-queue.js'
 import { WaitGraph } from './src/host/wait-graph.js'
+import { WorkflowRunner } from './src/host/workflow.js'
 
 /** 包版本，出现在自检与日志里。 */
 const VERSION = '0.2.0'
@@ -69,6 +70,7 @@ export function apply(ctx, config = {}) {
   }, log)
   const groups = new GroupService(bots, store, { maxHops: 3, queue }, log)
   const waits = new WaitGraph(store, log)
+  const workflows = new WorkflowRunner(bots, queue, store, { tickMs: 2000 }, log)
 
   // 回合边界出队：pre-step 一次只认领一条；回合结束再放行下一条。
   ctx.on('agent/pre-step', async (payload, next) => {
@@ -94,6 +96,7 @@ export function apply(ctx, config = {}) {
 
   // 插件卸载/宿主关闭时拆会话、落状态。
   ctx.effect(() => () => {
+    workflows.dispose()
     queue.dispose()
     return bots.dispose()
   })
@@ -766,6 +769,195 @@ export function apply(ctx, config = {}) {
     },
     async execute() {
       return { waits: waits.edges() }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_workflow_validate',
+    description: `校验一份 ${brand} 工作流定义（.hive-workflow.yml），不运行：查依赖成环、孤立节点、Bot 是否存在、字段是否完整，并给出拓扑序。`,
+    parameters: {
+      yaml: { type: 'string', required: true, description: '工作流 YAML 全文。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ok: { type: 'boolean', required: true },
+          errors: { type: 'array', required: true, items: { type: 'string' } },
+          warnings: { type: 'array', required: true, items: { type: 'string' } },
+          order: { type: 'array', required: true, items: { type: 'string' } },
+        },
+      },
+      render: textRender,
+    },
+    async execute(args) {
+      const result = workflows.validate(args?.yaml)
+      const detail = result.definition === undefined ? {} : { nodeCount: result.definition.nodes.length, onFail: result.definition.onFail }
+      return { ok: result.ok, errors: result.errors, warnings: result.warnings, order: result.order, ...detail }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_workflow_create',
+    description: `保存一份 ${brand} 工作流定义（同名覆盖）。保存前会完整校验，不合法直接报错不落库。`,
+    parameters: {
+      yaml: { type: 'string', required: true, description: '工作流 YAML 全文。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          name: { type: 'string', required: true },
+          nodeCount: { type: 'number', required: true },
+          order: { type: 'array', required: true, items: { type: 'string' } },
+        },
+      },
+      render: textRender,
+    },
+    async execute(args) {
+      return workflows.save(args?.yaml)
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_workflow_run',
+    description: `启动一次 ${brand} 工作流。节点就绪后按队列派给对应 Bot，出队仍受优先级、单飞、节流约束。返回 runId，用 hive_workflow_status 查进度。`,
+    parameters: {
+      yaml: { type: 'string', description: '工作流 YAML 全文（与 name 二选一）。' },
+      name: { type: 'string', description: '已保存的工作流名字（与 yaml 二选一）。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          runId: { type: 'string', required: true },
+          name: { type: 'string', required: true },
+          nodeCount: { type: 'number', required: true },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: `已启动「${value.name}」(${value.runId})，${value.nodeCount} 个节点；用 hive_workflow_status 看进度。` }],
+    },
+    async execute(args) {
+      return workflows.start({ ...args ?? {} })
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_workflow_status',
+    description: `查一次 ${brand} 工作流运行的节点状态（pending / running / settled / failed / skipped / canceled），含每个节点对应的队列任务状态与失败原因。`,
+    parameters: {
+      runId: { type: 'string', required: true, description: 'hive_workflow_run 返回的 runId。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          runId: { type: 'string', required: true },
+          name: { type: 'string', required: true },
+          state: { type: 'string', required: true },
+          onFail: { type: 'string', required: true },
+          createdAt: { type: 'number', required: true },
+          error: { type: 'string' },
+          nodes: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                id: { type: 'string', required: true },
+                bot: { type: 'string', required: true },
+                state: { type: 'string', required: true },
+                priority: { type: 'string', required: true },
+                after: { type: 'array', required: true, items: { type: 'string' } },
+                taskState: { type: 'string' },
+                attempts: { type: 'number', required: true },
+                error: { type: 'string' },
+              },
+            },
+          },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: `「${value.name}」${value.state}（on_fail=${value.onFail}）\n` + value.nodes
+          .map(node => `${node.id} [${node.state}] → ${node.bot}${node.after.length > 0 ? ` ← ${node.after.join('+')}` : ''}`
+            + `${node.taskState === undefined ? '' : ` 队列:${node.taskState}`}`
+            + `${node.error === undefined ? '' : ` 原因:${node.error}`}`)
+          .join('\n'),
+      }],
+    },
+    async execute(args) {
+      return workflows.status(args?.runId)
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_workflow_list',
+    description: `列出 ${brand} 最近的工作流运行（状态、节点数、失败节点数）。`,
+    parameters: {
+      limit: { type: 'number', description: '最多返回多少条，默认 20。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          runs: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                runId: { type: 'string', required: true },
+                name: { type: 'string', required: true },
+                state: { type: 'string', required: true },
+                createdAt: { type: 'number', required: true },
+                endedAt: { type: 'number' },
+                nodeCount: { type: 'number', required: true },
+                failed: { type: 'number', required: true },
+              },
+            },
+          },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: value.runs.length === 0
+          ? '（还没有运行记录）'
+          : value.runs.map(run => `${run.runId}  ${run.name}  ${run.state}  ${run.failed}/${run.nodeCount} 失败`).join('\n'),
+      }],
+    },
+    async execute(args) {
+      return { runs: workflows.list(args?.limit ?? 20) }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_workflow_cancel',
+    description: `取消一次 ${brand} 工作流运行：停止派发新节点，未开始的节点标 canceled。已在跑的回合不会被打断（DSH 没有回合内中断）。`,
+    parameters: {
+      runId: { type: 'string', required: true, description: '要取消的 runId。' },
+      reason: { type: 'string', description: '取消原因，默认 canceled-by-user。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          runId: { type: 'string', required: true },
+          state: { type: 'string', required: true },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: `${value.runId} → ${value.state}` }],
+    },
+    async execute(args) {
+      return workflows.cancel(args?.runId, args?.reason)
     },
   }))
 

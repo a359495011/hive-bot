@@ -59,6 +59,8 @@ handle.agent.followup(createUserMessage({ content: [...], source: { kind: 'user'
 
 ## 下一步（按优先级）
 
+0. **工作流编排（阶段 3）已写完**：`src/host/workflow.js` + `workflow-yaml.js`，6 个 `hive_workflow_*` 工具，
+   自测 `node tools/workflow-selftest.mjs` 39 项全过。待安装后跑 `docs/WORKFLOW.md` 的 W1–W7。
 1. **安装**：把 `956b5b6` 同步进 profile（需要一次写权限），然后跑 5 项队列验收 + 3 项新能力验收；
 2. **v0.2 UI**：#8 面板 + #9 资产包导入导出；
 3. **v0.3**：#11 工作项粒度、#12 ask/approval 等待边、#14 审批与密钥、#16 SQLite；

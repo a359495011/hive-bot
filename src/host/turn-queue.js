@@ -382,6 +382,10 @@ export class TurnQueue {
       createdAt: now,
       lastProgressAt: now,
       deadline: now + this.stalledMs,
+      // 工作流节点不允许被合并：合并会让节点失去自己的 task key，永远等不到终态。
+      ...input.noMerge === true ? { noMerge: true } : {},
+      ...input.workflowRunId === undefined ? {} : { workflowRunId: input.workflowRunId },
+      ...input.workflowNodeId === undefined ? {} : { workflowNodeId: input.workflowNodeId },
     }
     list.push(task)
     this.state().queue.push(task)
@@ -413,6 +417,8 @@ export class TurnQueue {
       if (task.state !== TaskState.QUEUED) continue
       const tier = task.priority ?? 'interactive'
       if (tier === 'background') continue
+      // 工作流节点不参与合并：合并后节点的 key 会消失，运行器永远等不到终态。
+      if (task.noMerge === true) continue
       if (!byTier.has(tier)) byTier.set(tier, [])
       byTier.get(tier).push(task)
     }

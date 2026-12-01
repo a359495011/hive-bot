@@ -1,0 +1,642 @@
+/**
+ * 工作流编排：`.hive-workflow.yml` → 依赖图 → 按依赖就绪推进。
+ *
+ * 这是 Hive v0.2 的阶段 3，对标清单里我方唯一的完全空白项。
+ *
+ * 设计取舍（三条，先写死，免得后面反复讨论）：
+ *   1. **图是节点级的，不是消息级的**。一个节点 = 一个 Bot 的一轮工作；
+ *      节点之间的边是 `after` 依赖，不是消息流。消息流仍归 TurnQueue 管。
+ *   2. **不自己投递**。节点就绪后只调 `queue.enqueue`，出队、单飞、优先级、
+ *      节流、超时全部沿用队列那套已验证的语义。工作流只负责「什么时候派谁」。
+ *   3. **失败判定只看队列层**。DSH 的一次回合没有「成功/失败」信号，
+ *      我们能确定知道的失败只有 unreachable / stalled / discarded / 投递失败。
+ *      所以节点的 `failed` 指的是「这条活没送达到 / 送达后没被消费」，
+ *      不表示模型输出的内容不合格。这条写进文档，别让人误读。
+ *
+ * @module @local/hive-bot/host/workflow
+ */
+
+import { parseYaml } from './workflow-yaml.js'
+
+/** 节点状态。 */
+export const NodeState = {
+  PENDING: 'pending',
+  RUNNING: 'running',
+  SETTLED: 'settled',
+  FAILED: 'failed',
+  SKIPPED: 'skipped',
+  CANCELED: 'canceled',
+}
+
+/** 整个运行的状态。 */
+export const RunState = {
+  RUNNING: 'running',
+  SUCCEEDED: 'succeeded',
+  FAILED: 'failed',
+  CANCELED: 'canceled',
+  INTERRUPTED: 'interrupted',
+}
+
+/** 失败策略：中止 / 跳过下游 / 重试后再中止。 */
+export const FAIL_POLICIES = ['abort', 'skip', 'retry']
+
+const TERMINAL_NODE = new Set([NodeState.SETTLED, NodeState.FAILED, NodeState.SKIPPED, NodeState.CANCELED])
+const TASK_FAILED = new Set(['failed', 'discarded', 'orphan'])
+
+/** 运行记录最多留多少条，超了丢最老的（只影响查询，不影响落盘正确性）。 */
+const MAX_RUNS = 50
+
+function normalizePolicy(value, fallback) {
+  if (value === undefined || value === null || String(value).trim() === '') return fallback
+  const policy = String(value).trim()
+  return FAIL_POLICIES.includes(policy) ? policy : undefined
+}
+
+/**
+ * 把解析出来的 YAML 对象规整成内部定义；顺带做字段级校验。
+ * @param {unknown} raw - parseYaml 的结果
+ * @returns {{definition: object, errors: string[]}}
+ */
+export function normalizeDefinition(raw) {
+  const errors = []
+  if (raw === undefined || raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { definition: undefined, errors: ['工作流文件是空的，或者顶层不是映射（key: value）'] }
+  }
+
+  const version = raw.version === undefined ? 0 : Number(raw.version)
+  if (!Number.isFinite(version) || version !== 0) errors.push(`不支持的 version：${String(raw.version)}（当前只支持 0）`)
+
+  const onFail = normalizePolicy(raw.on_fail ?? raw.onFail, 'abort')
+  if (onFail === undefined) errors.push(`on_fail 只能是 ${FAIL_POLICIES.join(' / ')}，收到：${String(raw.on_fail ?? raw.onFail)}`)
+
+  const rawRetries = raw.max_retries ?? raw.maxRetries
+  const maxRetries = rawRetries === undefined ? 3 : Number(rawRetries)
+  if (!Number.isFinite(maxRetries) || maxRetries < 0) errors.push(`max_retries 必须是非负数字，收到：${String(rawRetries)}`)
+
+  const rawNodes = Array.isArray(raw.nodes) ? raw.nodes : []
+  if (rawNodes.length === 0) errors.push('nodes 为空：至少需要一个节点')
+
+  const nodes = []
+  rawNodes.forEach((entry, index) => {
+    const where = `第 ${index + 1} 个节点`
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
+      errors.push(`${where}不是映射（要写成 - id: xxx）`)
+      return
+    }
+    const id = String(entry.id ?? '').trim()
+    if (id === '') { errors.push(`${where}缺 id`); return }
+
+    const bot = String(entry.bot ?? '').trim()
+    if (bot === '') errors.push(`节点 ${id} 缺 bot：要指定由哪个 Bot 执行`)
+
+    const prompt = String(entry.prompt ?? entry.text ?? '').trim()
+    if (prompt === '') errors.push(`节点 ${id} 缺 prompt：这一轮要让它做什么`)
+
+    const rawAfter = entry.after
+    let after = []
+    if (rawAfter !== undefined && rawAfter !== null) {
+      if (Array.isArray(rawAfter)) after = rawAfter.map(item => String(item).trim()).filter(Boolean)
+      else if (typeof rawAfter === 'string') after = rawAfter.split(',').map(item => item.trim()).filter(Boolean)
+      else errors.push(`节点 ${id} 的 after 要写成数组，例如 [a, b]`)
+    }
+
+    const nodePolicy = normalizePolicy(entry.on_fail ?? entry.onFail, undefined)
+    if ((entry.on_fail ?? entry.onFail) !== undefined && nodePolicy === undefined) {
+      errors.push(`节点 ${id} 的 on_fail 非法：${String(entry.on_fail ?? entry.onFail)}`)
+    }
+
+    const priority = entry.priority === undefined ? 'interactive' : String(entry.priority).trim()
+    if (!['foreground', 'interactive', 'background'].includes(priority)) {
+      errors.push(`节点 ${id} 的 priority 只能是 foreground / interactive / background`)
+    }
+
+    nodes.push({
+      id,
+      bot,
+      prompt,
+      priority,
+      after,
+      ...nodePolicy === undefined ? {} : { onFail: nodePolicy },
+    })
+  })
+
+  return {
+    definition: {
+      version: 0,
+      name: String(raw.name ?? '未命名流程').trim() || '未命名流程',
+      onFail: onFail ?? 'abort',
+      maxRetries: Number.isFinite(maxRetries) ? Math.max(0, Math.floor(maxRetries)) : 3,
+      nodes,
+    },
+    errors,
+  }
+}
+
+/** 依赖表：id -> 前置 id 列表。 */
+export function buildDeps(nodes) {
+  const deps = new Map()
+  for (const node of nodes) deps.set(node.id, node.after.slice())
+  return deps
+}
+
+/** 反向依赖：id -> 直接下游。 */
+export function buildDependents(nodes) {
+  const dependents = new Map(nodes.map(node => [node.id, []]))
+  for (const node of nodes) {
+    for (const dep of node.after) {
+      if (dependents.has(dep)) dependents.get(dep).push(node.id)
+    }
+  }
+  return dependents
+}
+
+/**
+ * 拓扑序（Kahn）。有环时返回已排出的部分 + 剩下的节点。
+ * @returns {{order: string[], cycleNodes: string[]}}
+ */
+export function topoOrder(nodes) {
+  const deps = buildDeps(nodes)
+  const dependents = buildDependents(nodes)
+  const indeg = new Map(nodes.map(node => [node.id, deps.get(node.id).filter(dep => deps.has(dep)).length]))
+  const queue = nodes.filter(node => indeg.get(node.id) === 0).map(node => node.id)
+  const order = []
+  while (queue.length > 0) {
+    const id = queue.shift()
+    order.push(id)
+    for (const next of dependents.get(id) ?? []) {
+      indeg.set(next, indeg.get(next) - 1)
+      if (indeg.get(next) === 0) queue.push(next)
+    }
+  }
+  const cycleNodes = nodes.filter(node => !order.includes(node.id)).map(node => node.id)
+  return { order, cycleNodes }
+}
+
+/** 在剩下的成环节点里 DFS 出一条具体路径，报错时人能看懂。 */
+export function findCyclePath(nodes, cycleNodes) {
+  if (cycleNodes.length === 0) return []
+  const pending = new Set(cycleNodes)
+  const deps = buildDeps(nodes)
+  const stack = []
+  const visiting = new Set()
+
+  const walk = id => {
+    if (visiting.has(id)) {
+      const start = stack.indexOf(id)
+      return [...stack.slice(start), id]
+    }
+    if (!pending.has(id)) return undefined
+    visiting.add(id)
+    stack.push(id)
+    for (const dep of deps.get(id) ?? []) {
+      if (!pending.has(dep)) continue
+      const found = walk(dep)
+      if (found !== undefined) return found
+    }
+    stack.pop()
+    visiting.delete(id)
+    pending.delete(id)
+    return undefined
+  }
+
+  for (const id of cycleNodes) {
+    const path = walk(id)
+    if (path !== undefined) return path
+  }
+  return []
+}
+
+/**
+ * 建图校验：字段已由 normalize 查过，这里只查图本身。
+ * @param {object} definition
+ * @param {(name:string)=>object|undefined} [resolveBot]
+ * @returns {{ok:boolean, errors:string[], warnings:string[], order:string[]}}
+ */
+export function validateDefinition(definition, resolveBot) {
+  const errors = []
+  const warnings = []
+  if (definition === undefined) return { ok: false, errors: ['定义为空'], warnings, order: [] }
+
+  const nodes = definition.nodes
+  const ids = new Set()
+  for (const node of nodes) {
+    if (ids.has(node.id)) errors.push(`节点 id 重复：${node.id}`)
+    ids.add(node.id)
+  }
+
+  for (const node of nodes) {
+    for (const dep of node.after) {
+      if (dep === node.id) errors.push(`节点 ${node.id} 不能依赖自己`)
+      else if (!ids.has(dep)) errors.push(`节点 ${node.id} 依赖了不存在的节点：${dep}`)
+    }
+    if (typeof resolveBot === 'function' && resolveBot(node.bot) === undefined) {
+      errors.push(`节点 ${node.id} 指定的 Bot 不存在：${node.bot}`)
+    }
+  }
+
+  if (errors.length === 0) {
+    const { order, cycleNodes } = topoOrder(nodes)
+    if (cycleNodes.length > 0) {
+      const path = findCyclePath(nodes, cycleNodes)
+      errors.push(`依赖成环：${path.length > 0 ? path.join(' → ') : cycleNodes.join('、')}`)
+    } else {
+      // 孤立：既没有前置、也没有下游，同时流程不止一个节点 —— 大概率是漏写 after
+      const dependents = buildDependents(nodes)
+      if (nodes.length > 1) {
+        for (const node of nodes) {
+          if (node.after.length === 0 && (dependents.get(node.id) ?? []).length === 0) {
+            warnings.push(`节点 ${node.id} 与其它节点没有任何依赖关系（孤立节点）`)
+          }
+        }
+      }
+      const cycled = order.length === 0 ? [] : order
+      return { ok: true, errors, warnings, order: cycled }
+    }
+  }
+
+  return { ok: errors.length === 0, errors, warnings, order: [] }
+}
+
+/**
+ * 工作流运行器：只管派谁、谁就绪、谁失败；投递与会话交给下游。
+ */
+export class WorkflowRunner {
+  /**
+   * @param {import('./bots.js').BotManager} bots
+   * @param {import('./turn-queue.js').TurnQueue} queue
+   * @param {import('./store.js').BotStore} store
+   * @param {object} options
+   * @param {number} [options.tickMs] - 轮询间隔（毫秒），默认 2000
+   * @param {ReturnType<import('@deepseek-ai/cordis').Context['logger']>} log
+   */
+  constructor(bots, queue, store, options, log) {
+    this.bots = bots
+    this.queue = queue
+    this.store = store
+    this.log = log
+    this.tickMs = options?.tickMs ?? 2000
+    this.runs = new Map()
+    this.restore()
+    this.timer = setInterval(() => this.tick(), this.tickMs)
+    this.timer.unref?.()
+  }
+
+  state() {
+    const state = this.store.state ?? this.store.load()
+    state.workflows ??= { definitions: [], runs: [] }
+    state.workflows.runs ??= []
+    state.workflows.definitions ??= []
+    return state
+  }
+
+  /** 重启：跑到一半的运行不能续（消息已 orphan），标 interrupted 留档。 */
+  restore() {
+    const state = this.state()
+    for (const run of state.workflows.runs) {
+      if (run.state !== RunState.RUNNING) continue
+      run.state = RunState.INTERRUPTED
+      run.error = 'orphan: 宿主在运行完成前退出'
+      run.endedAt = Date.now()
+      for (const node of Object.values(run.nodes)) {
+        if (node.state === NodeState.PENDING || node.state === NodeState.RUNNING) {
+          node.state = NodeState.CANCELED
+          node.error = 'interrupted'
+        }
+      }
+    }
+    this.store.save(state)
+  }
+
+  /**
+   * 只校验不运行：给「先让我看看能不能跑」用。
+   * @param {string} yaml
+   */
+  validate(yaml) {
+    let parsed
+    try {
+      parsed = parseYaml(yaml)
+    } catch (error) {
+      return { ok: false, errors: [`YAML 解析失败：${String(error.message ?? error)}`], warnings: [], order: [] }
+    }
+    const { definition, errors } = normalizeDefinition(parsed)
+    if (definition === undefined) return { ok: false, errors, warnings: [], order: [] }
+    const result = validateDefinition(definition, name => this.bots.find(name))
+    return { ok: result.ok && errors.length === 0, errors: [...errors, ...result.errors], warnings: result.warnings, order: result.order, definition }
+  }
+
+  /** 存一份定义（可选，运行也可以直接给 yaml）。 */
+  save(yaml) {
+    const checked = this.validate(yaml)
+    if (!checked.ok) throw new Error(`工作流不合法：${checked.errors.join('；')}`)
+    const state = this.state()
+    const definition = checked.definition
+    const existing = state.workflows.definitions.find(entry => entry.name === definition.name)
+    if (existing === undefined) state.workflows.definitions.push({ ...definition, savedAt: Date.now() })
+    else Object.assign(existing, { ...definition, savedAt: Date.now() })
+    this.store.save(state)
+    return { name: definition.name, nodeCount: definition.nodes.length, order: checked.order }
+  }
+
+  /** 列出已保存的定义。 */
+  definitions() {
+    return this.state().workflows.definitions.map(entry => ({
+      name: entry.name,
+      nodeCount: entry.nodes.length,
+      onFail: entry.onFail,
+    }))
+  }
+
+  /**
+   * 启动一次运行。
+   * @param {{yaml?:string, name?:string}} input
+   */
+  start(input = {}) {
+    let definition
+    if (typeof input.yaml === 'string' && input.yaml.trim() !== '') {
+      const checked = this.validate(input.yaml)
+      if (!checked.ok) throw new Error(`工作流不合法：${checked.errors.join('；')}`)
+      definition = checked.definition
+    } else if (typeof input.name === 'string') {
+      const saved = this.state().workflows.definitions.find(entry => entry.name === input.name)
+      if (saved === undefined) throw new Error(`没有这个已保存的工作流：${input.name}`)
+      definition = saved
+    } else {
+      throw new Error('要么给 yaml，要么给已保存工作流的 name')
+    }
+
+    const run = {
+      id: `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      name: definition.name,
+      state: RunState.RUNNING,
+      onFail: definition.onFail,
+      maxRetries: definition.maxRetries,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      nodes: {},
+      order: topoOrder(definition.nodes).order,
+    }
+    for (const node of definition.nodes) {
+      run.nodes[node.id] = {
+        id: node.id,
+        bot: node.bot,
+        prompt: node.prompt,
+        priority: node.priority,
+        after: node.after.slice(),
+        ...node.onFail === undefined ? {} : { onFail: node.onFail },
+        state: NodeState.PENDING,
+        attempts: 0,
+      }
+    }
+
+    const state = this.state()
+    state.workflows.runs.push(run)
+    if (state.workflows.runs.length > MAX_RUNS) {
+      state.workflows.runs = state.workflows.runs.slice(-MAX_RUNS)
+    }
+    this.store.save(state)
+    this.log.info('工作流启动：%s（%s，%d 个节点）', run.name, run.id, definition.nodes.length)
+    this.tick()
+    return { runId: run.id, name: run.name, nodeCount: definition.nodes.length }
+  }
+
+  /** 查询一次运行：每个节点的状态与对应队列任务状态。 */
+  status(runId) {
+    const run = this.runOf(runId)
+    return {
+      runId: run.id,
+      name: run.name,
+      state: run.state,
+      onFail: run.onFail,
+      createdAt: run.createdAt,
+      endedAt: run.endedAt,
+      error: run.error,
+      nodes: run.order.map(id => {
+        const node = run.nodes[id]
+        return {
+          id: node.id,
+          bot: node.bot,
+          state: node.state,
+          priority: node.priority,
+          after: node.after,
+          taskState: node.taskState,
+          attempts: node.attempts,
+          error: node.error,
+          startedAt: node.startedAt,
+          endedAt: node.endedAt,
+        }
+      }),
+    }
+  }
+
+  /** 列运行摘要（最近的在前）。 */
+  list(limit = 20) {
+    return this.state().workflows.runs
+      .slice(-limit)
+      .reverse()
+      .map(run => ({
+        runId: run.id,
+        name: run.name,
+        state: run.state,
+        createdAt: run.createdAt,
+        endedAt: run.endedAt,
+        nodeCount: Object.keys(run.nodes).length,
+        failed: Object.values(run.nodes).filter(node => node.state === NodeState.FAILED).length,
+      }))
+  }
+
+  runOf(runId) {
+    const run = this.state().workflows.runs.find(entry => entry.id === runId)
+    if (run === undefined) throw new Error(`没有这次运行：${runId}`)
+    return run
+  }
+
+  /** 主动取消：只停派发，不杀已在跑的回合（DSH 打断不了回合）。 */
+  cancel(runId, reason = 'canceled-by-user') {
+    const run = this.runOf(runId)
+    if (run.state !== RunState.RUNNING) return { runId: run.id, state: run.state }
+    run.state = RunState.CANCELED
+    run.error = reason
+    run.endedAt = Date.now()
+    for (const node of Object.values(run.nodes)) {
+      if (TERMINAL_NODE.has(node.state)) continue
+      node.state = NodeState.CANCELED
+      node.error = reason
+    }
+    this.store.save(this.state())
+    return { runId: run.id, state: run.state }
+  }
+
+  /** 找一条任务：活队列 / 终态流水 / orphan 池，三处都查。 */
+  findTask(key) {
+    if (typeof key !== 'string') return undefined
+    const state = this.state()
+    const inQueue = state.queue?.find(task => task.key === key)
+    if (inQueue !== undefined) return inQueue
+    const inHistory = state.history?.filter(task => task.key === key)
+    if (inHistory !== undefined && inHistory.length > 0) return inHistory[inHistory.length - 1]
+    const inOrphans = state.orphans?.filter(task => task.key === key)
+    if (inOrphans !== undefined && inOrphans.length > 0) return inOrphans[inOrphans.length - 1]
+    return undefined
+  }
+
+  /** 一次心跳：回收终态 → 派发就绪 → 判定整轮是否收尾。 */
+  tick() {
+    const state = this.state()
+    let changed = false
+    for (const run of state.workflows.runs) {
+      if (run.state !== RunState.RUNNING) continue
+      if (this.collect(run) === true) changed = true
+      if (this.advance(run) === true) changed = true
+      if (this.settleRun(run) === true) changed = true
+      run.updatedAt = Date.now()
+    }
+    if (changed) this.store.save(state)
+  }
+
+  /** 回收已在队列里的节点任务。 */
+  collect(run) {
+    let changed = false
+    for (const node of Object.values(run.nodes)) {
+      if (node.state !== NodeState.RUNNING) continue
+      const task = this.findTask(node.key)
+      if (task === undefined) {
+        // 任务从三处都消失了：历史被裁掉的情况，按「不知道」处理，不静默判成功。
+        node.taskState = 'unknown'
+        continue
+      }
+      node.taskState = task.state
+      if (task.state === 'settled') {
+        node.state = NodeState.SETTLED
+        node.endedAt = Date.now()
+        this.log.info('工作流节点完成：%s/%s', run.name, node.id)
+        changed = true
+      } else if (TASK_FAILED.has(task.state)) {
+        this.failNode(run, node, task.error ?? task.state)
+        changed = true
+      }
+    }
+    return changed
+  }
+
+  /** 派发：所有前置都 settled 的 pending 节点。 */
+  advance(run) {
+    if (run.state !== RunState.RUNNING) return false
+    let changed = false
+    for (const id of run.order) {
+      const node = run.nodes[id]
+      if (node.state !== NodeState.PENDING) continue
+      const ready = node.after.every(dep => run.nodes[dep]?.state === NodeState.SETTLED)
+      if (!ready) continue
+      if (this.startNode(run, node) === true) changed = true
+    }
+    return changed
+  }
+
+  /** 派一个节点：节点不入自己的执行器，只往队列里塞一条。 */
+  startNode(run, node) {
+    if (run.state !== RunState.RUNNING) return false
+    const bot = this.bots.find(node.bot)
+    if (bot === undefined) {
+      this.failNode(run, node, `bot-not-found: ${node.bot}`)
+      return true
+    }
+    node.attempts += 1
+    const messageId = `wf-${run.id}-${node.id}-${node.attempts}`
+    node.messageId = messageId
+    node.key = this.queue.keyOf(messageId, bot.id)
+    const result = this.queue.enqueue(bot, {
+      text: node.prompt,
+      messageId,
+      traceId: `trace-${run.id}`,
+      priority: node.priority,
+      noMerge: true,
+      workflowRunId: run.id,
+      workflowNodeId: node.id,
+    })
+
+    if (result.accepted === true || result.reason === 'duplicate') {
+      node.state = NodeState.RUNNING
+      node.startedAt = Date.now()
+      node.taskState = 'queued'
+      delete node.error
+      this.log.info('工作流派发：%s/%s → %s（%s）', run.name, node.id, bot.name, node.priority)
+      return true
+    }
+    // 队列满：留在 pending，下一轮再试（不是失败，别误判）
+    node.attempts -= 1
+    node.taskState = result.reason
+    return false
+  }
+
+  /** 节点失败：先看要不要重试，再按策略中止或跳过下游。 */
+  failNode(run, node, error) {
+    node.error = String(error ?? 'unknown')
+    const policy = node.onFail ?? run.onFail
+    node.taskState = 'failed'
+
+    if (policy === 'retry' && node.attempts < run.maxRetries) {
+      node.state = NodeState.PENDING
+      this.log.warn('工作流节点失败，重试 %d/%d：%s/%s（%s）', node.attempts, run.maxRetries, run.name, node.id, node.error)
+      return
+    }
+
+    node.state = NodeState.FAILED
+    node.endedAt = Date.now()
+    this.log.warn('工作流节点失败：%s/%s（%s，策略 %s）', run.name, node.id, node.error, policy)
+
+    if (policy === 'skip') this.skipDownstream(run, node.id)
+    else this.abortRun(run, node)
+  }
+
+  /** skip：只把「直接或间接依赖它」的 pending 节点标 skipped，别的分支照跑。 */
+  skipDownstream(run, failedId) {
+    const dependents = buildDependents(Object.values(run.nodes))
+    const stack = [failedId]
+    const seen = new Set()
+    while (stack.length > 0) {
+      const id = stack.pop()
+      for (const next of dependents.get(id) ?? []) {
+        if (seen.has(next)) continue
+        seen.add(next)
+        const node = run.nodes[next]
+        if (node !== undefined && node.state === NodeState.PENDING) {
+          node.state = NodeState.SKIPPED
+          node.error = `upstream-failed: ${failedId}`
+          node.endedAt = Date.now()
+        }
+        stack.push(next)
+      }
+    }
+  }
+
+  /** abort：整轮失败，未开始的节点全部 canceled。 */
+  abortRun(run, node) {
+    if (run.state !== RunState.RUNNING) return
+    run.state = RunState.FAILED
+    run.error = `node-failed: ${node.id}`
+    run.endedAt = Date.now()
+    for (const other of Object.values(run.nodes)) {
+      if (TERMINAL_NODE.has(other.state)) continue
+      other.state = NodeState.CANCELED
+      other.error = `aborted-by: ${node.id}`
+    }
+  }
+
+  /** 所有节点都到终态 → 整轮收尾。 */
+  settleRun(run) {
+    if (run.state !== RunState.RUNNING) return false
+    const nodes = Object.values(run.nodes)
+    if (nodes.some(node => !TERMINAL_NODE.has(node.state))) return false
+    const failed = nodes.filter(node => node.state === NodeState.FAILED)
+    run.state = failed.length > 0 ? RunState.FAILED : RunState.SUCCEEDED
+    run.endedAt = Date.now()
+    if (failed.length > 0) run.error = `failed-nodes: ${failed.map(node => node.id).join(', ')}`
+    this.log.info('工作流收尾：%s（%s）', run.name, run.state)
+    return true
+  }
+
+  dispose() {
+    if (this.timer !== undefined) clearInterval(this.timer)
+    this.store.flush()
+  }
+}
