@@ -16,6 +16,7 @@ import { BotManager } from './src/host/bots.js'
 import { GroupService } from './src/host/groups.js'
 import { TurnQueue } from './src/host/turn-queue.js'
 import { WaitGraph } from './src/host/wait-graph.js'
+import { RunawayGuard } from './src/host/runaway-guard.js'
 import { WorkflowRunner } from './src/host/workflow.js'
 
 /** 包版本，出现在自检与日志里。 */
@@ -73,12 +74,41 @@ export function apply(ctx, config = {}) {
   const groups = new GroupService(bots, store, { maxHops: 3, queue }, log)
   const waits = new WaitGraph(store, log)
   const workflows = new WorkflowRunner(bots, queue, store, { tickMs: 2000 }, log)
+  // 单回合失控守卫：连续全错的步、原地重复调用 → 在下一个步边界拒批，干净停下。
+  const guard = new RunawayGuard({ maxErrorSteps: 3, maxRepeatCalls: 3 }, log)
 
   // 回合边界出队：pre-step 一次只认领一条；回合结束再放行下一条。
   ctx.on('agent/pre-step', async (payload, next) => {
     const bot = bots.findBySession(payload?.agent?.id)
-    if (bot !== undefined) queue.onPreStep(bot)
+    if (bot !== undefined) {
+      // 失控守卫：这一步若已被判定暂停，直接拒批（回合在步边界停下，不粗暴中止）
+      const reason = guard.pausedReason(bot.sessionId)
+      if (reason !== undefined) {
+        guard.onTurnStart(bot.sessionId)   // 解除暂停，留待下一条用户消息
+        log.warn('回合被守卫拒批：%s（%s）', bot.name, reason)
+        return { kind: 'reject' }
+      }
+      queue.onPreStep(bot)
+    }
     return next()
+  })
+
+  // 守卫的数据源：会话事件流
+  ctx.on('session/event', (session, event) => {
+    const sessionId = session?.id
+    if (typeof sessionId !== 'string') return
+    const bot = bots.findBySession(sessionId)
+    if (bot === undefined) return
+    if (event?.type === 'turn/start') { guard.onTurnStart(sessionId); return }
+    if (event?.type === 'tool/call') {
+      guard.onToolCall(sessionId, event.data?.name, event.data?.arguments)
+      return
+    }
+    if (event?.type === 'tool/result') {
+      guard.onToolResult(sessionId, event.data?.message?.isError === true)
+      return
+    }
+    if (event?.type === 'step/end') guard.onStepEnd(sessionId)
   })
   ctx.on('agent/status', payload => {
     const bot = bots.findBySession(payload?.agent?.id)
