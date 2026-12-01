@@ -591,7 +591,7 @@ export function apply(ctx, config = {}) {
           json: { type: 'string', required: true },
         },
       },
-      render: (_args, value) => [{ type: 'text', text: `已导出 ${value.botCount} 个 Bot、${value.groupCount} 个群（schemaVersion=${value.schemaVersion}）` }],
+      render: (_args, value) => [{ type: 'text', text: value.json }],
     },
     async execute() {
       const pack = {
