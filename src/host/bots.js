@@ -422,7 +422,7 @@ export class BotManager {
       reply: replyText,
       settled: outcome.state === 'settled',
       state: outcome.state,
-      error: outcome.error,
+      ...outcome.error === undefined ? {} : { error: String(outcome.error) },
       elapsedMs: Date.now() - startedAt,
     }
   }

@@ -155,6 +155,13 @@ export class TurnQueue {
       state.orphans.push(task)
     }
     this.log.warn('队列恢复：%d 条残留任务移入 orphan 池', leftovers.length)
+    // 启动 GC：orphan 池只保留最近 200 条，避免长期堆积无限增长
+    const ORPHAN_KEEP = 200
+    if (state.orphans.length > ORPHAN_KEEP) {
+      const dropped = state.orphans.length - ORPHAN_KEEP
+      state.orphans = state.orphans.slice(-ORPHAN_KEEP)
+      this.log.warn('orphan 池超上限，GC 裁掉最早 %d 条（保留最近 %d）', dropped, ORPHAN_KEEP)
+    }
     this.store.save(state)
   }
 
