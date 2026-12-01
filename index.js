@@ -438,6 +438,7 @@ export function apply(ctx, config = {}) {
         type: 'object',
         additionalProperties: false,
         properties: {
+          since: { type: 'number', description: '统计基线时间；未清零则缺省' },
           counts: {
             type: 'array',
             required: true,
@@ -463,7 +464,8 @@ export function apply(ctx, config = {}) {
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value.counts, null, 2) }],
     },
     async execute() {
-      return { counts: queue.counts() }
+      const since = queue.statsSince()
+      return { counts: queue.counts(), ...since === undefined ? {} : { since } }
     },
   }))
 
@@ -799,6 +801,33 @@ export function apply(ctx, config = {}) {
     async execute(args) {
       const page = queue.deadLetters({ limit: args?.limit, cursor: args?.cursor })
       return { total: page.total, items: page.items, ...page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor } }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_stats_reset',
+    description: `把 ${brand} 的统计基线清零：清空历史流水与 orphan 池（活队列不动），之后看计数不再被历史遗留误导。`,
+    parameters: {
+      reason: { type: 'string', description: '清零原因，默认 manual。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          clearedHistory: { type: 'number', required: true },
+          clearedOrphans: { type: 'number', required: true },
+          since: { type: 'number', required: true },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: `已清零：history ${value.clearedHistory} 条、orphans ${value.clearedOrphans} 条；基线时间 ${new Date(value.since).toLocaleString('zh-CN')}`,
+      }],
+    },
+    async execute(args) {
+      const r = queue.resetStats(args?.reason)
+      return { clearedHistory: r.clearedHistory, clearedOrphans: r.clearedOrphans, since: r.since }
     },
   }))
 

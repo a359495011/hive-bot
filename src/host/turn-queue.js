@@ -798,6 +798,30 @@ export class TurnQueue {
     void this.pump(bot)
   }
 
+  /** 统计基线：清零历史（活队列不动），之后看计数就不会被历史遗留误导。 */
+  resetStats(reason) {
+    const state = this.state()
+    const cleared = { history: state.history.length, orphans: state.orphans.length }
+    state.history = []
+    state.orphans = []
+    for (const task of state.queue) {
+      if (task.state === TaskState.SETTLED || task.state === TaskState.FAILED || task.state === TaskState.DISCARDED) {
+        task.removedByReset = true
+      }
+    }
+    state.queue = state.queue.filter(task => task.removedByReset !== true)
+    state.statsSince = Date.now()
+    state.statsResetReason = reason ?? 'manual'
+    this.store.save(state)
+    this.log.info('统计基线已清零：history %d 条、orphans %d 条', cleared.history, cleared.orphans)
+    return { clearedHistory: cleared.history, clearedOrphans: cleared.orphans, since: state.statsSince }
+  }
+
+  /** 统计基线时间（null 表示从未清零，计数含全部历史）。 */
+  statsSince() {
+    return this.state().statsSince ?? undefined
+  }
+
   /** 注册等待者：send 用它在任务终态时拿到结果，不会死等。 */
   waitFor(taskId, timeoutMs = 180_000) {
     return new Promise(resolve => {

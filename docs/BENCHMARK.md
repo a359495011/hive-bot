@@ -171,3 +171,65 @@ handle.agent.followup(createUserMessage({ content: [{ type: 'text', text }], sou
 | 队列与终态历史混在一个数组 | 拆成 `state.queue`（活）+ `state.history`（只增，上限 500） |
 | 认领逻辑散落在 pump 里 | 抽出 `claimNext()`：认领即状态迁移（对齐 DS Bot `claimReady`） |
 | 终止信号丢状态 | `SIGTERM`/`SIGINT` 先落盘 |
+
+---
+
+## F. 最终验收：入口统一 + FIFO 回复对齐（2026-12-01 21:04）
+
+背景：改造前单聊（`hive_send`）与转派（`hive_message`）绕过队列，
+「优先级 / 幂等 / 超时 / 死信 / 追踪」只覆盖群聊与工作流。本轮把它们统一进队列，
+并为单聊加了**旁路**（绕过节流与单飞）与**回合 FIFO 等待者**（严格 1:1 回复对齐）。
+
+### 五条用例（同一轮实测）
+
+| # | 用例 | taskId | 耗时 | 回复 |
+|---|---|---|---|---|
+| ① | 单聊 · 一词回答 | `task-mx4pkzh5-r5hx` | **0.93s** | 连衣裙 |
+| ⑤-a | 并发 · AAA | `task-mx4pl28s-fmcg` | **0.54s** | AAA |
+| ⑤-b | 并发 · BBB | `task-mx4pl2nv-a85e` | **0.97s** | BBB |
+| ⑤-c | 并发 · CCC | `task-mx4pl3f0-wmqd` | **0.92s** | CCC |
+| ② | 多步 · 转派给美工 | `task-mx4pl6hy-2os1` | **2.78s** | 已转 |
+| ②-b | 下游接活 | `task-mx4pl84s-7a52` | 6.34s | settled |
+| ③ | 群聊 · @质检 | `task-mx4pl8nb-ahdd` | **5.25s** | settled |
+| ③-b | 质检主动回群 | `task-mx4plc4s-mob7` | 6.69s | 「最该盯的是功效宣称…」 |
+| ④ | 工作流 pick | `task-mx4pl9uh-s9qu` | **0.34s** | settled |
+| ④-b | 工作流 copy | `task-mx4plbnx-ahr2` | **1.74s** | settled |
+
+### 极端用例（AAA / BBB / CCC 并发 3 条）
+
+```
+AAA → task-mx4pl28s-fmcg   538ms   reply: AAA
+BBB → task-mx4pl2nv-a85e   972ms   reply: BBB
+CCC → task-mx4pl3f0-wmqd   918ms   reply: CCC
+```
+
+**断言结果：严格 1:1，零串话。** 三条几乎同时入队、各自等自己的回合，
+由 `replyQueue` 的 FIFO 等待者逐回合交付，不依赖「sessionId + 最后一段文本」这种近似。
+
+### 指标（同一时刻）
+
+```
+hive_guard_status:
+  当前暂停 0 个会话；累计暂停记录 0 条
+  阈值：连续全错步 3 / 步内连续失败 4 / 重复调用 3
+
+queue.status（9 个 Bot 合计）：
+  pending 0 | inflight 0 | cancelled 0
+  failed: BotA 1、BotB 5、小周 2   ← 全部是 21:00 之前的历史遗留
+  discarded: 小周 1                ← 上轮 retry 验证留下
+```
+
+**本轮零误杀**：`pauses = 0`，本轮新任务 `failed/discarded` 均为 0。
+
+### 一个真实链路里的意外收获
+
+群聊第 ③ 条里，**质检 自己调用 `hive_group_post` 把结论发回了群**（`task-mx4plc4s-mob7`），
+归属正确记为 `质检`。说明「Bot 主动发言 + 归属判定」在真实使用中自洽生效，不是只在测试里成立。
+
+### 本轮修掉的问题
+
+| 问题 | 修法 |
+|---|---|
+| 返回值含 `error: undefined` → 工具输出校验失败 | 条件展开，仅在定义时带该字段 |
+| `hive_send` 输出 schema 未声明 `state`/`error` | 补齐声明并把 `state` + 耗时放进 render |
+| orphan 池无限增长 | 启动 GC，保留最近 200 条并记日志 |
