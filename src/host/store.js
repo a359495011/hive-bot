@@ -40,7 +40,9 @@ export class BotStore {
     if (existsSync(this.file)) {
       try {
         const parsed = JSON.parse(readFileSync(this.file, 'utf8'))
-        if (parsed && Array.isArray(parsed.bots)) state = { version: VERSION, bots: parsed.bots, groups: parsed.groups ?? [], messages: parsed.messages ?? [], deliveries: parsed.deliveries ?? [] }
+        // 保留磁盘上的所有字段：只校验 bots，其余原样带回来。
+        // 早先版本在这里重建对象，漏了 queue/throttle，导致每次重启丢队列。
+        if (parsed && Array.isArray(parsed.bots)) state = { ...parsed, version: VERSION }
       } catch {
         const broken = `${this.file}.broken-${Date.now()}`
         try { renameSync(this.file, broken) } catch { /* 改名失败就忽略，反正回到空态 */ }

@@ -287,6 +287,7 @@ export class TurnQueue {
         task.error = result.error
         task.state = task.attempts < this.maxAttempts ? TaskState.QUEUED : TaskState.FAILED
         this.log.warn('投递失败（第 %d 次）：%s', task.attempts, String(result.error))
+        if (task.state === TaskState.FAILED) this.splitBack(task, bot)
       }
     } catch (error) {
       task.error = String(error)
@@ -310,6 +311,9 @@ export class TurnQueue {
         task.timedOutAt = now
         changed = true
         this.log.warn('入队 %ds 未出队 → failed:timeout（%s）', Math.round(this.dequeueTimeoutMs / 1000), botId)
+        // 合并任务超时：把原始消息拆回队列，别把 3 条锁死在 merged
+        const failedBot = this.bots.find(botId)
+        if (failedBot !== undefined && this.splitBack(task, failedBot) > 0) changed = true
       }
       const bot = this.bots.find(botId)
       if (bot !== undefined) void this.pump(bot)
@@ -327,6 +331,35 @@ export class TurnQueue {
     const drop = new Set(done.slice(0, done.length - this.keepSettled).map(task => task.id))
     state.queue = state.queue.filter(task => !drop.has(task.id))
     this.store.save(state)
+  }
+
+  /**
+   * 合并任务失败/超时时，把 mergedFrom 里的原始消息拆回队首。
+   * 否则合并会把 3 条消息「锁死」在 merged 状态：数据还在，但没有出路。
+   * @param {object} task - 失败的合并任务
+   * @param {object} bot
+   * @returns {number} 拆回几条
+   */
+  splitBack(task, bot) {
+    if (!Array.isArray(task.mergedFrom) || task.mergedFrom.length === 0) return 0
+    const state = this.state()
+    const list = this.bucket(bot.id)
+    let restored = 0
+    for (const origin of task.mergedFrom) {
+      const original = state.queue.find(entry => entry.id === origin.id)
+      if (original === undefined || original.state !== TaskState.MERGED) continue
+      original.state = TaskState.QUEUED
+      original.splitBack = true
+      original.attempts = 0
+      original.createdAt = Date.now()
+      original.deadline = Date.now() + this.dequeueTimeoutMs
+      delete original.mergedInto
+      delete original.error
+      if (!list.includes(original)) list.push(original)
+      restored += 1
+    }
+    if (restored > 0) this.log.warn('合并任务失败，拆回 %d 条原始消息重投（%s）', restored, bot.name)
+    return restored
   }
 
   /** 2. pre-step 边界：一次只认领一条 inflight。 */
