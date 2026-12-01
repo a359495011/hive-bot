@@ -51,7 +51,7 @@ const MAX_ATTEMPTS = 4
 export const PRIORITY_RANK = { foreground: 0, interactive: 1, background: 2 }
 
 /** 老化步长：每等这么久，有效优先级提升一档（防饿死）。 */
-const AGING_MS = 1 * SECOND
+const AGING_MS = 15 * SECOND
 
 /** 每出队这么多次，强制服务一条 background（配额，防低档饿死）。 */
 const QUOTA_EVERY = 2
@@ -404,9 +404,26 @@ export class TurnQueue {
    */
   mergeIfBacklogged(bot) {
     const list = this.bucket(bot.id)
-    // background 不参与合并：合并会把低档任务吞进高档批次，配额就测不出来了
-    const queued = list.filter(task => task.state === TaskState.QUEUED && (task.priority ?? 'interactive') !== 'background')
-    if (queued.length <= this.mergeThreshold) return undefined
+    // 只合并同一档位的任务：
+    //  - background 不参与（会被吞进高档批次，配额测不出来）
+    //  - 不同档混批会让合并后的任务丢掉真正的优先级
+    const byTier = new Map()
+    for (const task of list) {
+      if (task.state !== TaskState.QUEUED) continue
+      const tier = task.priority ?? 'interactive'
+      if (tier === 'background') continue
+      if (!byTier.has(tier)) byTier.set(tier, [])
+      byTier.get(tier).push(task)
+    }
+    let tier
+    let queued
+    for (const [name, group] of byTier) {
+      if (group.length > this.mergeThreshold && (queued === undefined || group.length > queued.length)) {
+        tier = name
+        queued = group
+      }
+    }
+    if (queued === undefined) return undefined
 
     const group = queued.slice(0, this.mergeThreshold)
     const merged = {
@@ -418,6 +435,7 @@ export class TurnQueue {
       messageId: group.map(task => task.messageId).filter(Boolean).join(','),
       mergedFrom: group.map(task => ({ id: task.id, messageId: task.messageId, text: task.text })),
       state: TaskState.QUEUED,
+      priority: tier,
       attempts: 0,
       createdAt: Date.now(),
       deadline: Date.now() + this.stalledMs,
