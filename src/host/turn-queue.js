@@ -144,7 +144,12 @@ export class TurnQueue {
       this.log.warn('迁移历史 orphan：%d 条移入独立池', legacy.length)
     }
 
-    const leftovers = state.queue.filter(task => task.state === TaskState.QUEUED || task.state === TaskState.INFLIGHT)
+    // delivered 也必须算残留：宿主在回合中途被杀时，任务正处于 delivered，
+    // 若不清掉，重启后 Bot 会话恢复发出的 turn/end 会把它错标成 settled（谎报完成）。
+    const leftovers = state.queue.filter(task =>
+      task.state === TaskState.QUEUED
+      || task.state === TaskState.INFLIGHT
+      || task.state === TaskState.DELIVERED)
     if (leftovers.length === 0) { this.store.save(state); return }
     const ids = new Set(leftovers.map(task => task.id))
     state.queue = state.queue.filter(task => !ids.has(task.id))

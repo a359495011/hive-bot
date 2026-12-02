@@ -725,9 +725,12 @@ export class WorkflowRunner {
     const nodes = Object.values(run.nodes)
     if (nodes.some(node => !TERMINAL_NODE.has(node.state))) return false
     const failed = nodes.filter(node => node.state === NodeState.FAILED)
-    run.state = failed.length > 0 ? RunState.FAILED : RunState.SUCCEEDED
+    // canceled 绝不能算成功：被中止/被打断的节点属于「没干活」，不是「干完了」
+    const canceled = nodes.filter(node => node.state === NodeState.CANCELED)
+    run.state = failed.length > 0 || canceled.length > 0 ? RunState.FAILED : RunState.SUCCEEDED
     run.endedAt = Date.now()
     if (failed.length > 0) run.error = `failed-nodes: ${failed.map(node => node.id).join(', ')}`
+    else if (canceled.length > 0) run.error = `canceled-nodes: ${canceled.map(node => node.id).join(', ')}`
     this.log.info('工作流收尾：%s（%s）', run.name, run.state)
     return true
   }
