@@ -188,7 +188,7 @@ sendMessageToMaster({
 | 1 | 失败不污染整图 | ✅ 绿 | 所有并行/分支工作流 | — | 12-02 11:2x | `bad failed:unreachable`；`tail canceled aborted-by: bad`；`side settled` 不受影响（run-mx5k2op5） |
 | 2 | 重启语义保真 | ⬜ 待测 | **6、7、所有建 Bot** | | | **命门**，需 kill -9，留到最后做 |
 | 3 | 不被合并吃掉 | ✅ 绿 | 任何依赖节点终态的审批流 | — | 12-02 11:16 | 同一 Bot 两个并行节点 `left-1`/`right-1` 均 `merged=False`，独立 settled（run-mx5jw13u） |
-| 4 | 在途不静默消失 | ⬜ 待测 | 长任务可靠性 | | | orphan 池已有 |
+| 4 | 在途不静默消失 | ✅ 绿（修后复测） | 长任务可靠性 | — | 12-02 11:47 | **先判红**：删 Bot 后任务留在 queue 指向已删除 Bot（幽灵任务）。修复：`orphanBot` 同时从内存桶与 `state.queue` 摘除。复测 `task-mx5l4gv3-gcyi` → `state=orphan error=bot-removed`，原文完整保留 |
 | 5 | 插话与拒批 | ⬜ 待测 | 人机交互链路 | | | 单飞已有 |
 | 6 | 产出可沉淀 | 🔴 缺能力 | **资产复利层全部** | | | **命门** |
 | 7 | 审批通知契约 | 🔴 缺能力 | 主公无法及时审批 | | | |
