@@ -76,7 +76,7 @@ export function apply(ctx, config = {}) {
   const waits = new WaitGraph(store, log)
   bots.attachQueue(queue)
   const knowledge = new KnowledgeStore(join(dshHome, 'hivebot'), log)
-  const workflows = new WorkflowRunner(bots, queue, store, { tickMs: 2000 }, log)
+  const workflows = new WorkflowRunner(bots, queue, store, { tickMs: 2000, knowledge }, log)
   // 单回合失控守卫：连续全错的步、原地重复调用 → 在下一个步边界拒批，干净停下。
   const guard = new RunawayGuard({ maxErrorSteps: 3, maxStepErrors: 4, maxRepeatCalls: 3 }, log)
 
@@ -1126,6 +1126,61 @@ export function apply(ctx, config = {}) {
         sourceNode: r.sourceNode,
         producedAt: r.producedAt,
         ...r.run === undefined ? {} : { runId: r.run.runId, runState: r.run.state },
+      }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_knowledge_retrieve',
+    description: `${brand} 知识检索：按行业/场景取回历史规则（供编排注入或人工查看）。v1 会返回 draft，带 confidence 标识。`,
+    parameters: {
+      industry: { type: 'string', description: '行业过滤，如「女装」；省略则不筛。' },
+      scene: { type: 'string', description: '场景过滤，如「夏季上新」；省略则不筛。' },
+      limit: { type: 'number', description: '最多几条，默认 3，上限 20。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          count: { type: 'number', required: true },
+          rules: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                id: { type: 'string', required: true },
+                industry: { type: 'string', required: true },
+                scene: { type: 'string', required: true },
+                hookPattern: { type: 'string', required: true },
+                owner: { type: 'string', required: true },
+                confidence: { type: 'string', required: true },
+              },
+            },
+          },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: value.count === 0
+          ? '没有匹配的历史规则'
+          : `找到 ${value.count} 条：\n` + value.rules.map(r => `- [${r.confidence}] ${r.hookPattern}（${r.scene} / ${r.owner}）`).join('\n'),
+      }],
+    },
+    async execute(args) {
+      const rules = knowledge.retrieve({ industry: args?.industry, scene: args?.scene, limit: args?.limit })
+      return {
+        count: rules.length,
+        rules: rules.map(rule => ({
+          id: rule.id,
+          industry: rule.industry,
+          scene: rule.scene,
+          hookPattern: rule.hookPattern,
+          owner: rule.owner,
+          confidence: rule.confidence,
+        })),
       }
     },
   }))

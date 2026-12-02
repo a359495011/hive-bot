@@ -124,6 +124,14 @@ export function normalizeDefinition(raw) {
       priority,
       after,
       maxInputChars: Number(entry.max_input_chars ?? entry.maxInputChars ?? 8000),
+      // 可选：本节点要注入哪些历史规则
+      ...entry.knowledge === undefined ? {} : {
+        knowledge: {
+          industry: String(entry.knowledge.industry ?? ''),
+          scene: String(entry.knowledge.scene ?? ''),
+          limit: Number(entry.knowledge.limit ?? 3),
+        },
+      },
       approvalTimeoutMs: Number(entry.approval_timeout_ms ?? entry.approvalTimeoutMs ?? 12 * 3600 * 1000),
       ...nodePolicy === undefined ? {} : { onFail: nodePolicy },
     })
@@ -284,6 +292,7 @@ export class WorkflowRunner {
     this.store = store
     this.log = log
     this.tickMs = options?.tickMs ?? 2000
+    this.knowledge = options?.knowledge
     this.runs = new Map()
     this.restore()
     this.timer = setInterval(() => this.tick(), this.tickMs)
@@ -608,9 +617,20 @@ export class WorkflowRunner {
         return dep.output
       },
     )
+    // 历史规则注入：让第二单用上第一单沉淀的经验（L3 复利闭环）
+    let composed = text
+    if (node.knowledge !== undefined && this.knowledge !== undefined) {
+      const rules = this.knowledge.retrieve(node.knowledge)
+      if (rules.length > 0) {
+        const lines = rules.map(rule => `- [${rule.confidence}] ${rule.hookPattern}（场景：${rule.scene}，负责：${rule.owner}）`)
+        composed = text + "\n\n【历史规则参考】以下来自往期运行，可借鉴但不要照搬：\n" + lines.join("\n")
+      } else {
+        composed = text + "\n\n【历史规则参考】暂无相关历史规则，按你的判断来做。"
+      }
+    }
     const limit = node.maxInputChars ?? 8000
-    if (text.length <= limit) return text
-    return text.slice(0, limit) + `\n\n[已截断：原始 ${text.length} 字，上限 ${limit}]`
+    if (composed.length <= limit) return composed
+    return composed.slice(0, limit) + `\n\n[已截断：原始 ${composed.length} 字，上限 ${limit}]`
   }
 
   /** 派一个节点：节点不入自己的执行器，只往队列里塞一条。 */

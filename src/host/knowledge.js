@@ -154,4 +154,22 @@ export class KnowledgeStore {
   list(limit = 20) {
     return this.state.rules.slice(-limit)
   }
+
+  /**
+   * 检索历史规则（供编排层注入节点 prompt）。
+   * v1 允许返回 draft，但会带上 confidence，让下游知道自己引的是不是"已验证"的。
+   * @param {{industry?:string, scene?:string, limit?:number}} query
+   */
+  retrieve(query = {}) {
+    const limit = Math.min(Math.max(Number(query.limit ?? 5), 1), 20)
+    const industry = typeof query.industry === 'string' ? query.industry.trim() : ''
+    const scene = typeof query.scene === 'string' ? query.scene.trim() : ''
+    const matched = this.state.rules.filter(rule => {
+      if (industry !== '' && rule.industry !== industry) return false
+      if (scene !== '' && rule.scene !== scene) return false
+      return true
+    })
+    // 新的更相关：从后往前取
+    return matched.slice(-limit).reverse()
+  }
 }
