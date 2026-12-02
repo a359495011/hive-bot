@@ -855,7 +855,8 @@ export function apply(ctx, config = {}) {
     name: 'hive_team_import',
     description: `导入 ${brand} 团队资产包。按名字幂等：已存在的 Bot/群跳过不重建。dryRun=true 时只校验不落库。`,
     parameters: {
-      json: { type: 'string', required: true, description: '资产包 JSON 字符串（hive_team_export 的输出）。' },
+      json: { type: 'string', description: '资产包 JSON 字符串（hive_team_export 的输出）。与 path 二选一。' },
+      path: { type: 'string', description: '资产包文件路径（相对工作区或绝对路径）。给 path 就不必传 json——宿主自己读文件，避免手动复制大段 JSON。' },
       dryRun: { type: 'boolean', description: 'true 只校验，不建 Bot。' },
     },
     output: {
@@ -878,9 +879,17 @@ export function apply(ctx, config = {}) {
     async execute(args) {
       let raw
       try {
-        raw = JSON.parse(String(args?.json ?? ''))
-      } catch {
-        return { createdBots: 0, createdGroups: 0, skipped: 0, errors: ['json 解析失败'] }
+        if (typeof args?.path === 'string' && args.path.trim() !== '') {
+          const { readFileSync, existsSync } = await import('node:fs')
+          const { isAbsolute, resolve } = await import('node:path')
+          const full = isAbsolute(args.path) ? args.path : resolve(process.cwd(), args.path)
+          if (!existsSync(full)) return { createdBots: 0, createdGroups: 0, skipped: 0, errors: [`找不到包文件：${args.path}（解析为 ${full}）`] }
+          raw = JSON.parse(String(readFileSync(full, 'utf8')))
+        } else {
+          raw = JSON.parse(String(args?.json ?? ''))
+        }
+      } catch (error) {
+        return { createdBots: 0, createdGroups: 0, skipped: 0, errors: [`json 解析失败：${String(error?.message ?? error)}`] }
       }
 
       const dryRun = args?.dryRun === true
