@@ -1,0 +1,9 @@
+{
+  "source": {
+    "name": "Hive 编制包源",
+    "version": 1,
+    "updated_at": "2026-12-02T10:54:41.469Z",
+    "base_url": "https://example.com/packs"
+  },
+  "packs": []
+}
