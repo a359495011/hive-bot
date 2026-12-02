@@ -354,8 +354,9 @@ export class WorkflowRunner {
     const state = this.state()
     const definition = checked.definition
     const existing = state.workflows.definitions.find(entry => entry.name === definition.name)
-    if (existing === undefined) state.workflows.definitions.push({ ...definition, savedAt: Date.now() })
-    else Object.assign(existing, { ...definition, savedAt: Date.now() })
+    const entry = { ...definition, yaml, savedAt: Date.now() }
+    if (existing === undefined) state.workflows.definitions.push(entry)
+    else Object.assign(existing, entry)
     this.store.save(state)
     return { name: definition.name, nodeCount: definition.nodes.length, order: checked.order }
   }
@@ -364,6 +365,7 @@ export class WorkflowRunner {
   definitions() {
     return this.state().workflows.definitions.map(entry => ({
       name: entry.name,
+      yaml: typeof entry.yaml === 'string' ? entry.yaml : '',
       nodeCount: entry.nodes.length,
       onFail: entry.onFail,
     }))
