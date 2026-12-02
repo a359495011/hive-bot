@@ -177,6 +177,9 @@ export class BotManager {
         ...patch.model === undefined ? {} : { model: patch.model },
       }
     }
+    if (patch.allowedTools !== undefined) {
+      bot.allowedTools = Array.isArray(patch.allowedTools) ? patch.allowedTools.map(String) : []
+    }
     if (patch.tags !== undefined) {
       bot.tags = [...new Set(patch.tags.map(tag => String(tag).trim()).filter(Boolean))]
     }
@@ -198,6 +201,7 @@ export class BotManager {
       id: `bot-${randomUUID().slice(0, 8)}`,
       name,
       instructions: String(input.instructions ?? '').trim() || `你是 ${name}。简洁、直接、只做被交代的事。`,
+      allowedTools: Array.isArray(input.allowedTools) ? input.allowedTools.map(String) : [],
       model: {
         ...this.defaults.model,
         ...input.provider !== undefined ? { provider: input.provider } : {},
@@ -257,7 +261,40 @@ export class BotManager {
   }
 
   /** 作用域工具：只在建会话时装一次——重复注册会撞名。 */
+  /**
+   * 工具白名单检查：默认拒绝。
+   * allowedTools 未配置或为空 → 一律拒绝（白名单模式的正确默认值）。
+   */
+  canUse(bot, toolName) {
+    const list = bot.allowedTools
+    if (!Array.isArray(list)) return false
+    return list.includes(toolName)
+  }
+
   installTools(agentCtx, bot) {
+    if (!this.canUse(bot, 'hive_message')) {
+      this.log.warn('Bot 未获授权使用 hive_message：%s（allowedTools=%s）', bot.name, JSON.stringify(bot.allowedTools ?? []))
+      agentCtx.tools.register(defineTool({
+        name: 'hive_message',
+        description: '（未授权）转派能力未对该 Bot 开放。',
+        parameters: {
+          to: { type: 'string', required: true },
+          text: { type: 'string', required: true },
+        },
+        output: {
+          schema: {
+            type: 'object',
+            additionalProperties: false,
+            properties: { delivered: { type: 'string', required: true } },
+          },
+          render: (_a, v) => [{ type: 'text', text: v.delivered }],
+        },
+        execute: async () => {
+          throw new Error(`工具调用被拒：bot=${bot.name}(${bot.id}) tool=hive_message，不在 allowedTools 内`)
+        },
+      }))
+      return
+    }
     agentCtx.tools.register(defineTool({
       name: 'hive_message',
       description: '把一件事转给团队里的另一个 Bot。排队投递，不打断它手上的活，也不等它回复。',

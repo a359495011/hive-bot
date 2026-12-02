@@ -297,6 +297,7 @@ export function apply(ctx, config = {}) {
       },
       provider: { type: 'string', description: '模型 provider，省略用默认路由。' },
       model: { type: 'string', description: '模型 id，省略用默认路由。' },
+      allowedTools: { type: 'array', items: { type: 'string' }, description: '作用域工具白名单，例如 ["hive_message"]；不配即全部拒绝（默认拒绝）。' },
     },
     output: {
       schema: {
@@ -709,6 +710,7 @@ export function apply(ctx, config = {}) {
       provider: { type: 'string', description: '新模型 provider。' },
       model: { type: 'string', description: '新模型 id。' },
       tags: { type: 'array', items: { type: 'string' }, description: '分组标签，整体替换。' },
+      allowedTools: { type: 'array', items: { type: 'string' }, description: '作用域工具白名单，例如 ["hive_message"]；不配即全部拒绝。' },
     },
     output: {
       schema: {
@@ -730,6 +732,7 @@ export function apply(ctx, config = {}) {
         ...args?.provider === undefined ? {} : { provider: args.provider },
         ...args?.model === undefined ? {} : { model: args.model },
         ...args?.tags === undefined ? {} : { tags: args.tags },
+        ...args?.allowedTools === undefined ? {} : { allowedTools: args.allowedTools },
       })
       return { id: bot.id, name: bot.name, instructions: bot.instructions, tags: bot.tags ?? [] }
     },
