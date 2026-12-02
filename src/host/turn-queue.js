@@ -738,11 +738,16 @@ export class TurnQueue {
       && task.state !== TaskState.DISCARDED
       && task.state !== TaskState.CANCELLED)
     for (const task of leftovers) {
-      task.state = TaskState.ORPHAN ?? 'orphan'
+      task.state = TaskState.ORPHAN
       task.error = reason
       task.orphanedAt = Date.now()
       this.settleWaiter(task, 'orphan', { error: reason })
       state.orphans.push(task)
+    }
+    // 关键：任务对象同时存在于内存桶和 state.queue 数组里，两处都要摘
+    if (leftovers.length > 0) {
+      const ids = new Set(leftovers.map(task => task.id))
+      state.queue = state.queue.filter(task => !ids.has(task.id))
     }
     this.queues.delete(botId)
     if (leftovers.length > 0) {
