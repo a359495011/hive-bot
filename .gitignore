@@ -8,3 +8,13 @@ Thumbs.db
 # 会话记忆归档：docs/sessions 下的 .log 必须入库（见 docs/换机复活手册.md）
 !docs/sessions/
 !docs/sessions/*.log
+# 凭据与私钥：永不入库（见 docs/仓库安全与权限.md）
+.credentials*
+*.pem
+*.key
+*.p12
+*.pfx
+.env
+.env.*
+id_rsa*
+id_ed25519*
