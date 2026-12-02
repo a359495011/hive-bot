@@ -514,6 +514,13 @@ export class WorkflowRunner {
     } else {
       node.state = NodeState.FAILED
       node.error = `rejected-by-owner${note === undefined ? '' : '：' + String(note)}`
+      // 与节点失败保持一致的语义：下游一律 canceled 并注明被谁连坐
+      for (const other of Object.values(run.nodes)) {
+        if (other.state !== NodeState.PENDING) continue
+        other.state = NodeState.CANCELED
+        other.error = `aborted-by: ${nodeId}`
+        other.endedAt = Date.now()
+      }
       run.state = RunState.FAILED
       run.endedAt = Date.now()
       this.log.warn('工作流被驳回：%s/%s（%s）', run.name, nodeId, node.approvalNote)
