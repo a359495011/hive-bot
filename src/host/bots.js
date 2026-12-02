@@ -491,6 +491,12 @@ export class BotManager {
   async remove(botId) {
     const bot = this.find(botId)
     if (bot === undefined) throw new Error(`没有这个 Bot：${botId}`)
+    // 先把它名下未终态的任务移进 orphan 池，否则会变成指向不存在 Bot 的幽灵任务
+    try {
+      this.queue?.orphanBot?.(bot.id, 'bot-removed')
+    } catch (error) {
+      this.log.warn('删除 Bot 时转移队列失败：%s', String(error))
+    }
     const handle = this.live.get(bot.id)
     if (handle !== undefined) {
       this.live.delete(bot.id)

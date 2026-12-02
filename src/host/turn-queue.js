@@ -726,6 +726,32 @@ export class TurnQueue {
    * 活任务留在 state.queue；终态搬到只增不裁的 state.history，最多保留 historyLimit 条。
    * 这样 prune 永远碰不到活队列，计数也不会因为裁剪而失真。
    */
+  /**
+   * Bot 被删除时：把它名下所有未终态任务移进 orphan 池，保留原文可捞回。
+   * 不做这件事的话，任务会永远停在 queued 并指向一个不存在的 Bot（幽灵任务）。
+   */
+  orphanBot(botId, reason = 'bot-removed') {
+    const state = this.state()
+    const list = this.bucket(botId)
+    const leftovers = list.filter(task => task.state !== TaskState.SETTLED
+      && task.state !== TaskState.FAILED
+      && task.state !== TaskState.DISCARDED
+      && task.state !== TaskState.CANCELLED)
+    for (const task of leftovers) {
+      task.state = TaskState.ORPHAN ?? 'orphan'
+      task.error = reason
+      task.orphanedAt = Date.now()
+      this.settleWaiter(task, 'orphan', { error: reason })
+      state.orphans.push(task)
+    }
+    this.queues.delete(botId)
+    if (leftovers.length > 0) {
+      this.log.warn('Bot 已删除，%d 条在途任务移入 orphan 池：%s', leftovers.length, botId)
+      this.store.save(state)
+    }
+    return leftovers.length
+  }
+
   prune() {
     const state = this.state()
     const finished = [TaskState.SETTLED, TaskState.MERGED, TaskState.FAILED, TaskState.DISCARDED]
