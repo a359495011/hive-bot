@@ -58,5 +58,8 @@
     "@deepseek-ai/dsh-llm": "*",
     "@deepseek-ai/dsh-tools": "*",
     "@deepseek-ai/schemastery": "*"
+  },
+  "scripts": {
+    "test": "node tools/run-all-tests.mjs"
   }
 }
