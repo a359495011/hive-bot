@@ -287,9 +287,10 @@ export function findCyclePath(nodes, cycleNodes) {
  * 建图校验：字段已由 normalize 查过，这里只查图本身。
  * @param {object} definition
  * @param {(name:string)=>object|undefined} [resolveBot]
+ * @param {{skipBotCheck?:boolean}} [options] - skipBotCheck：导入层已自行核过「现有 + 包内」，这里不再查
  * @returns {{ok:boolean, errors:string[], warnings:string[], order:string[]}}
  */
-export function validateDefinition(definition, resolveBot) {
+export function validateDefinition(definition, resolveBot, options = {}) {
   const errors = []
   const warnings = []
   if (definition === undefined) return { ok: false, errors: ['定义为空'], warnings, order: [] }
@@ -306,7 +307,7 @@ export function validateDefinition(definition, resolveBot) {
       if (dep === node.id) errors.push(`节点 ${node.id} 不能依赖自己`)
       else if (!ids.has(dep)) errors.push(`节点 ${node.id} 依赖了不存在的节点：${dep}`)
     }
-    if (node.type !== 'approval' && typeof resolveBot === 'function' && resolveBot(node.bot) === undefined) {
+    if (options.skipBotCheck !== true && node.type !== 'approval' && typeof resolveBot === 'function' && resolveBot(node.bot) === undefined) {
       errors.push(`节点 ${node.id} 指定的 Bot 不存在：${node.bot}`)
     }
   }
@@ -388,8 +389,9 @@ export class WorkflowRunner {
   /**
    * 只校验不运行：给「先让我看看能不能跑」用。
    * @param {string} yaml
+   * @param {{skipBotCheck?:boolean}} [options] - 导入层用 skipBotCheck 跳过 Bot 存在性检查
    */
-  validate(yaml) {
+  validate(yaml, options = {}) {
     let parsed
     try {
       parsed = parseYaml(yaml)
@@ -398,13 +400,13 @@ export class WorkflowRunner {
     }
     const { definition, errors } = normalizeDefinition(parsed)
     if (definition === undefined) return { ok: false, errors, warnings: [], order: [] }
-    const result = validateDefinition(definition, name => this.bots.find(name))
+    const result = validateDefinition(definition, name => this.bots.find(name), options)
     return { ok: result.ok && errors.length === 0, errors: [...errors, ...result.errors], warnings: result.warnings, order: result.order, definition }
   }
 
   /** 存一份定义（可选，运行也可以直接给 yaml）。 */
-  save(yaml) {
-    const checked = this.validate(yaml)
+  save(yaml, options = {}) {
+    const checked = this.validate(yaml, options)
     if (!checked.ok) throw new Error(`工作流不合法：${checked.errors.join('；')}`)
     const state = this.state()
     const definition = checked.definition

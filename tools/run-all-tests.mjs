@@ -7,6 +7,11 @@ import { homedir } from 'node:os'
 
 const cases = [
   {
+    name: '编制包导入校验（包内 Bot 算存在）',
+    script: 'assert-pack-import.mjs',
+    args: [],
+  },
+  {
     name: 'YAML 往返（序列化可复原）',
     script: 'roundtrip.mjs',
     args: [],

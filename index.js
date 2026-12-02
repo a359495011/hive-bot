@@ -19,6 +19,7 @@ import { WaitGraph } from './src/host/wait-graph.js'
 import { RunawayGuard } from './src/host/runaway-guard.js'
 import { KnowledgeStore } from './src/host/knowledge.js'
 import { WorkflowRunner } from './src/host/workflow.js'
+import { compareVersion as compareVersionShared, normalizePack, validatePackForImport } from './src/host/pack.js'
 
 /** 包版本，出现在自检与日志里。 */
 const VERSION = '0.2.0'
@@ -62,17 +63,7 @@ export function apply(ctx, config = {}) {
   }
 
   /** 语义化版本比较：a>b 返回 1，a<b 返回 -1，相等 0。用于编制包的最低版本校验。 */
-  const compareVersion = (a, b) => {
-    const pa = String(a).split('.').map(part => Number.parseInt(part, 10) || 0)
-    const pb = String(b).split('.').map(part => Number.parseInt(part, 10) || 0)
-    for (let index = 0; index < Math.max(pa.length, pb.length); index += 1) {
-      const left = pa[index] ?? 0
-      const right = pb[index] ?? 0
-      if (left > right) return 1
-      if (left < right) return -1
-    }
-    return 0
-  }
+  const compareVersion = compareVersionShared
 
   // ===== 工具白名单：全局卡点（B 方案，挂 root 才能覆盖 Bot agent）=====
   ctx.root.on('tools/pre-execute', async (exec, next) => {
@@ -893,73 +884,24 @@ export function apply(ctx, config = {}) {
       }
 
       const dryRun = args?.dryRun === true
-      const errors = []
       let createdBots = 0
       let createdGroups = 0
       let skipped = 0
 
       // 兼容层：有 pack.version 走新格式；否则旧格式（schemaVersion=0）转成新格式再导
-      const isPack = raw?.pack?.version !== undefined
-      const pack = isPack
-        ? raw
-        : {
-            pack: {
-              version: 1,
-              min_hivebot_version: VERSION,   // 转出来的包按当前版本记
-              created_at: new Date().toISOString(),
-              converted_from: 'legacy-team',
-            },
-            bots: Array.isArray(raw?.bots) ? raw.bots : [],
-            groups: Array.isArray(raw?.groups) ? raw.groups : [],
-            workflows: [],
-            knowledge: [],
-          }
-      if (!isPack && raw?.schemaVersion !== 0 && !Array.isArray(raw?.bots)) {
-        return { createdBots: 0, createdGroups: 0, skipped: 0, errors: [`无法识别的包格式：schemaVersion=${raw?.schemaVersion}`] }
+      const normalized = normalizePack(raw, VERSION)
+      if (normalized.error !== undefined) {
+        return { createdBots: 0, createdGroups: 0, skipped: 0, errors: [normalized.error] }
       }
+      const pack = normalized.pack
 
-      // ── 校验一：版本兼容（不静默降级）──
-      const minVersion = String(pack.pack?.min_hivebot_version ?? '0.0.0')
-      if (compareVersion(minVersion, VERSION) > 0) {
-        errors.push(`包要求最低版本 ${minVersion}，当前 ${VERSION}，拒绝导入（不降级）`)
-      }
-
-      const botList = Array.isArray(pack.bots) ? pack.bots : []
-      const groupList = Array.isArray(pack.groups) ? pack.groups : []
-      const workflowList = Array.isArray(pack.workflows) ? pack.workflows : []
-      const knowledgeList = Array.isArray(pack.knowledge) ? pack.knowledge : []
-
-      // ── 校验二：Bot 名冲突（报错，不覆盖）──
-      const incomingNames = new Set()
-      for (const entry of botList) {
-        if (typeof entry?.name !== 'string' || entry.name.trim() === '') { errors.push('有一条 Bot 缺名字'); continue }
-        const name = entry.name.trim()
-        if (incomingNames.has(name)) errors.push(`包内 Bot 名重复：${name}`)
-        incomingNames.add(name)
-        if (bots.find(name) !== undefined) errors.push(`Bot 已存在：${name}（不覆盖）`)
-      }
-
-      // ── 校验三：工作流引用的 Bot 必须存在（包内或现有）──
-      for (const wf of workflowList) {
-        if (typeof wf?.yaml !== 'string' || wf.yaml.trim() === '') { errors.push(`工作流「${wf?.name ?? '?'}」缺 yaml`); continue }
-        const checked = workflows.validate(wf.yaml)
-        if (!checked.ok) { errors.push(`工作流「${wf.name}」不合法：${checked.errors.join('；')}`); continue }
-        for (const node of checked.definition.nodes) {
-          if (node.type === 'approval') continue
-          if (!incomingNames.has(node.bot) && bots.find(node.bot) === undefined) {
-            errors.push(`工作流「${wf.name}」引用了不存在的 Bot：${node.bot}`)
-          }
-        }
-      }
-
-      // ── 校验四：知识规则结构完整（不静默丢弃）──
-      for (const rule of knowledgeList) {
-        if (typeof rule?.industry !== 'string' || rule.industry.trim() === ''
-          || typeof rule?.scene !== 'string' || rule.scene.trim() === ''
-          || typeof rule?.hookPattern !== 'string' || rule.hookPattern.trim() === '') {
-          errors.push('有一条知识规则缺 industry/scene/hookPattern')
-        }
-      }
+      // 校验一~四在 src/host/pack.js（纯函数，门禁可直接断言这条路径）
+      const checkedPack = validatePackForImport(pack, {
+        version: VERSION,
+        botExists: name => bots.find(name) !== undefined,
+        validateWorkflow: (yaml, options) => workflows.validate(yaml, options),
+      })
+      const { errors, botList, groupList, workflowList, knowledgeList } = checkedPack
 
       // 不部分导入：有任何错误就整包拒绝
       if (errors.length > 0) return { createdBots: 0, createdGroups: 0, skipped: 0, errors }
