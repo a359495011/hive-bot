@@ -238,7 +238,7 @@ export function validateDefinition(definition, resolveBot) {
       if (dep === node.id) errors.push(`节点 ${node.id} 不能依赖自己`)
       else if (!ids.has(dep)) errors.push(`节点 ${node.id} 依赖了不存在的节点：${dep}`)
     }
-    if (typeof resolveBot === 'function' && resolveBot(node.bot) === undefined) {
+    if (node.type !== 'approval' && typeof resolveBot === 'function' && resolveBot(node.bot) === undefined) {
       errors.push(`节点 ${node.id} 指定的 Bot 不存在：${node.bot}`)
     }
   }
