@@ -387,10 +387,13 @@ export class WorkflowRunner {
     for (const node of definition.nodes) {
       run.nodes[node.id] = {
         id: node.id,
+        type: node.type ?? 'task',
         bot: node.bot,
         prompt: node.prompt,
         priority: node.priority,
         after: node.after.slice(),
+        maxInputChars: node.maxInputChars,
+        approvalTimeoutMs: node.approvalTimeoutMs,
         ...node.onFail === undefined ? {} : { onFail: node.onFail },
         state: NodeState.PENDING,
         attempts: 0,
