@@ -154,6 +154,61 @@ export function normalizeDefinition(raw) {
   }
 }
 
+/** 把标量写成 YAML 安全形式：普通字符裸写，含特殊字符时用双引号并转义。 */
+function yamlScalar(value) {
+  const text = String(value ?? '')
+  if (text === '') return '""'
+  const needsQuote = /^[\s]|[\s]$|[:#\[\]{}|>&*!,"'%@`]|\n/.test(text)
+  if (!needsQuote) return text
+  return `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+}
+
+/**
+ * 归一化定义 → YAML（纯函数）。
+ * 编制包靠它把工作流带出去：不依赖"当初存的原始字符串"，
+ * 老定义即便没存 yaml，也能被重新序列化出来。
+ */
+export function normalizedToYaml(definition) {
+  const lines = []
+  lines.push('version: 0')
+  lines.push(`name: ${yamlScalar(definition.name)}`)
+  lines.push(`on_fail: ${definition.onFail ?? 'abort'}`)
+  if (Number.isFinite(definition.maxRetries)) lines.push(`max_retries: ${definition.maxRetries}`)
+  lines.push('nodes:')
+  for (const node of definition.nodes ?? []) {
+    lines.push(`  - id: ${yamlScalar(node.id)}`)
+    if (node.type !== undefined && node.type !== 'task') lines.push(`    type: ${node.type}`)
+    if (node.bot !== undefined && node.bot !== '') lines.push(`    bot: ${yamlScalar(node.bot)}`)
+    lines.push(`    priority: ${yamlScalar(node.priority ?? 'interactive')}`)
+    if (Array.isArray(node.after) && node.after.length > 0) {
+      lines.push(`    after: [${node.after.map(yamlScalar).join(', ')}]`)
+    }
+    if (node.onFail !== undefined) lines.push(`    on_fail: ${node.onFail}`)
+    if (Number.isFinite(node.maxInputChars) && node.maxInputChars !== 8000) {
+      lines.push(`    max_input_chars: ${node.maxInputChars}`)
+    }
+    const defaultAuthority = node.type === 'approval' ? 'human-only' : 'auto'
+    if (node.decisionAuthority !== undefined && node.decisionAuthority !== defaultAuthority) {
+      lines.push(`    decision_authority: ${yamlScalar(node.decisionAuthority)}`)
+    }
+    if (node.policy !== undefined) lines.push(`    policy: ${yamlScalar(node.policy)}`)
+    if (node.knowledge !== undefined) {
+      lines.push('    knowledge:')
+      if (node.knowledge.industry) lines.push(`      industry: ${yamlScalar(node.knowledge.industry)}`)
+      if (node.knowledge.scene) lines.push(`      scene: ${yamlScalar(node.knowledge.scene)}`)
+      lines.push(`      limit: ${Number(node.knowledge.limit ?? 3)}`)
+    }
+    const prompt = String(node.prompt ?? '')
+    if (prompt.includes('\n')) {
+      lines.push('    prompt: |')
+      for (const line of prompt.split('\n')) lines.push(`      ${line}`)
+    } else {
+      lines.push(`    prompt: ${yamlScalar(prompt)}`)
+    }
+  }
+  return lines.join('\n') + '\n'
+}
+
 /** 依赖表：id -> 前置 id 列表。 */
 export function buildDeps(nodes) {
   const deps = new Map()
@@ -365,7 +420,7 @@ export class WorkflowRunner {
   definitions() {
     return this.state().workflows.definitions.map(entry => ({
       name: entry.name,
-      yaml: typeof entry.yaml === 'string' ? entry.yaml : '',
+      yaml: typeof entry.yaml === 'string' && entry.yaml !== '' ? entry.yaml : normalizedToYaml(entry),
       nodeCount: entry.nodes.length,
       onFail: entry.onFail,
     }))
