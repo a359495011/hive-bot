@@ -17,6 +17,7 @@ import { GroupService } from './src/host/groups.js'
 import { TurnQueue } from './src/host/turn-queue.js'
 import { WaitGraph } from './src/host/wait-graph.js'
 import { RunawayGuard } from './src/host/runaway-guard.js'
+import { KnowledgeStore } from './src/host/knowledge.js'
 import { WorkflowRunner } from './src/host/workflow.js'
 
 /** 包版本，出现在自检与日志里。 */
@@ -74,6 +75,7 @@ export function apply(ctx, config = {}) {
   const groups = new GroupService(bots, store, { maxHops: 3, queue }, log)
   const waits = new WaitGraph(store, log)
   bots.attachQueue(queue)
+  const knowledge = new KnowledgeStore(join(dshHome, 'hivebot'), log)
   const workflows = new WorkflowRunner(bots, queue, store, { tickMs: 2000 }, log)
   // 单回合失控守卫：连续全错的步、原地重复调用 → 在下一个步边界拒批，干净停下。
   const guard = new RunawayGuard({ maxErrorSteps: 3, maxStepErrors: 4, maxRepeatCalls: 3 }, log)
@@ -1051,6 +1053,79 @@ export function apply(ctx, config = {}) {
           maxStepErrors: guard.maxStepErrors,
           maxRepeatCalls: guard.maxRepeatCalls,
         },
+      }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_knowledge_sink',
+    description: `${brand} 知识沉淀：把本次运行产出的规则写入知识库（v1 只允许 draft）。去重键为 (industry, scene, hook_pattern) 三元组。`,
+    parameters: {
+      runId: { type: 'string', required: true, description: '产出规则的运行 id。' },
+      nodeId: { type: 'string', required: true, description: '最终产出规则的节点 id。' },
+      rules: {
+        type: 'array',
+        required: true,
+        description: '规则数组：{ industry, scene, owner, hookPattern, derivedFrom[] }',
+      },
+      mode: { type: 'string', description: 'v1 只支持 draft_only。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          created: { type: 'array', required: true, items: { type: 'string' } },
+          skippedCount: { type: 'number', required: true },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: `写入 ${value.created.length} 条${value.created.length > 0 ? `：${value.created.join(', ')}` : ''}；跳过 ${value.skippedCount} 条`,
+      }],
+    },
+    async execute(args) {
+      const result = knowledge.sink(args ?? {}, runId => workflows.runOf(runId))
+      return { created: result.created, skippedCount: result.skipped.length }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_knowledge_trace',
+    description: `${brand} 知识反查：由规则 id 反查它的来源运行与产出节点。返回 not_found / empty_provenance / 正常三种。`,
+    parameters: {
+      ruleId: { type: 'string', required: true, description: '规则 id，形如 rule-<runId>-<n>。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ok: { type: 'boolean', required: true },
+          error: { type: 'string' },
+          ruleId: { type: 'string' },
+          sourceNode: { type: 'string' },
+          runId: { type: 'string' },
+          runState: { type: 'string' },
+          producedAt: { type: 'number' },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: value.ok === true
+          ? `✅ ${value.ruleId}｜来源 run=${value.runId}（${value.runState}）｜产出节点=${value.sourceNode}`
+          : `❌ ${value.error}${value.ruleId === undefined ? '' : `（${value.ruleId}）`}`,
+      }],
+    },
+    async execute(args) {
+      const r = knowledge.trace(String(args?.ruleId ?? ''), id => workflows.runOf(id))
+      if (r.ok !== true) return { ok: false, error: r.error, ...r.ruleId === undefined ? {} : { ruleId: r.ruleId } }
+      return {
+        ok: true,
+        ruleId: r.rule.id,
+        sourceNode: r.sourceNode,
+        producedAt: r.producedAt,
+        ...r.run === undefined ? {} : { runId: r.run.runId, runState: r.run.state },
       }
     },
   }))
