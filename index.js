@@ -61,6 +61,19 @@ export function apply(ctx, config = {}) {
     },
   }
 
+  /** 语义化版本比较：a>b 返回 1，a<b 返回 -1，相等 0。用于编制包的最低版本校验。 */
+  const compareVersion = (a, b) => {
+    const pa = String(a).split('.').map(part => Number.parseInt(part, 10) || 0)
+    const pb = String(b).split('.').map(part => Number.parseInt(part, 10) || 0)
+    for (let index = 0; index < Math.max(pa.length, pb.length); index += 1) {
+      const left = pa[index] ?? 0
+      const right = pb[index] ?? 0
+      if (left > right) return 1
+      if (left < right) return -1
+    }
+    return 0
+  }
+
   const bots = new BotManager(ctx, store, defaults, log)
   const queue = new TurnQueue(bots, store, {
     maxPerBot: 50,
@@ -724,37 +737,87 @@ export function apply(ctx, config = {}) {
 
   ctx.tools.register(defineTool({
     name: 'hive_team_export',
-    description: `把 ${brand} 的团队导出成一个资产包（JSON 字符串）：Bot 名字/人格/模型/标签 + 群与成员。**不含任何密钥**。`,
-    parameters: {},
+    description: `把 ${brand} 的团队导出成资产包。mode=team 导出旧格式（Bot+群）；mode=pack 导出编制包（含工作流与已验证规则，knowledge 只导 validated）。**不含任何密钥**。`,
+    parameters: {
+      mode: { type: 'string', description: 'team（默认，旧格式）或 pack（编制包）' },
+    },
     output: {
       schema: {
         type: 'object',
         additionalProperties: false,
         properties: {
           schemaVersion: { type: 'number', required: true },
+          mode: { type: 'string', required: true },
           botCount: { type: 'number', required: true },
           groupCount: { type: 'number', required: true },
+          workflowCount: { type: 'number', required: true },
+          knowledgeCount: { type: 'number', required: true },
           json: { type: 'string', required: true },
         },
       },
       render: (_args, value) => [{ type: 'text', text: value.json }],
     },
-    async execute() {
+    async execute(args) {
+      const mode = String(args?.mode ?? 'team')
+      if (mode !== 'team' && mode !== 'pack') throw new Error('mode 只能是 team 或 pack')
+
+      const botList = bots.state.bots.map(bot => ({
+        name: bot.name,
+        instructions: bot.instructions,
+        model: bots.modelOf(bot),
+        tags: bot.tags ?? [],
+      }))
+      const groupList = groups.list().map(group => ({ name: group.name, members: group.members }))
+
+      if (mode === 'team') {
+        const pack = {
+          schemaVersion: 0,
+          meta: { name: brand, exportedAt: Date.now(), exportedBy: 'hive-bot' },
+          bots: botList,
+          groups: groupList,
+        }
+        return {
+          schemaVersion: 0,
+          mode: 'team',
+          botCount: botList.length,
+          groupCount: groupList.length,
+          workflowCount: 0,
+          knowledgeCount: 0,
+          json: JSON.stringify(pack, null, 2),
+        }
+      }
+
+      // mode=pack：编制包。硬约束——knowledge 只导 validated（draft 不进包）
+      const validated = knowledge.list(1000)
+        .filter(rule => rule.confidence === 'validated')
+        .map(rule => ({
+          industry: rule.industry,
+          scene: rule.scene,
+          owner: rule.owner,
+          hookPattern: rule.hookPattern,
+          derivedFrom: rule.provenance?.derivedFrom ?? [],
+          provenance: { sourceRun: rule.provenance?.sourceRun, sourceNode: rule.provenance?.sourceNode },
+        }))
       const pack = {
-        schemaVersion: 0,
-        meta: { name: brand, exportedAt: Date.now(), exportedBy: 'hive-bot' },
-        bots: bots.state.bots.map(bot => ({
-          name: bot.name,
-          instructions: bot.instructions,
-          model: bots.modelOf(bot),
-          tags: bot.tags ?? [],
-        })),
-        groups: groups.list().map(group => ({ name: group.name, members: group.members })),
+        pack: {
+          version: 1,
+          min_hivebot_version: VERSION,
+          created_at: new Date().toISOString(),
+          name: brand,
+          source_run: undefined,
+        },
+        bots: botList,
+        groups: groupList,
+        workflows: workflows.definitions().map(entry => ({ name: entry.name, yaml: entry.yaml })),
+        knowledge: validated,
       }
       return {
-        schemaVersion: pack.schemaVersion,
-        botCount: pack.bots.length,
-        groupCount: pack.groups.length,
+        schemaVersion: 1,
+        mode: 'pack',
+        botCount: botList.length,
+        groupCount: groupList.length,
+        workflowCount: pack.workflows.length,
+        knowledgeCount: validated.length,
         json: JSON.stringify(pack, null, 2),
       }
     },
@@ -785,54 +848,119 @@ export function apply(ctx, config = {}) {
       }],
     },
     async execute(args) {
-      let pack
+      let raw
       try {
-        pack = JSON.parse(String(args?.json ?? ''))
+        raw = JSON.parse(String(args?.json ?? ''))
       } catch {
         return { createdBots: 0, createdGroups: 0, skipped: 0, errors: ['json 解析失败'] }
       }
+
+      const dryRun = args?.dryRun === true
       const errors = []
       let createdBots = 0
       let createdGroups = 0
       let skipped = 0
 
-      if (pack?.schemaVersion !== 0) errors.push(`不支持的 schemaVersion：${pack?.schemaVersion}`)
-      const dryRun = args?.dryRun === true
-      const botList = Array.isArray(pack?.bots) ? pack.bots : []
-      const groupList = Array.isArray(pack?.groups) ? pack.groups : []
+      // 兼容层：有 pack.version 走新格式；否则旧格式（schemaVersion=0）转成新格式再导
+      const isPack = raw?.pack?.version !== undefined
+      const pack = isPack
+        ? raw
+        : {
+            pack: {
+              version: 1,
+              min_hivebot_version: VERSION,   // 转出来的包按当前版本记
+              created_at: new Date().toISOString(),
+              converted_from: 'legacy-team',
+            },
+            bots: Array.isArray(raw?.bots) ? raw.bots : [],
+            groups: Array.isArray(raw?.groups) ? raw.groups : [],
+            workflows: [],
+            knowledge: [],
+          }
+      if (!isPack && raw?.schemaVersion !== 0 && !Array.isArray(raw?.bots)) {
+        return { createdBots: 0, createdGroups: 0, skipped: 0, errors: [`无法识别的包格式：schemaVersion=${raw?.schemaVersion}`] }
+      }
 
+      // ── 校验一：版本兼容（不静默降级）──
+      const minVersion = String(pack.pack?.min_hivebot_version ?? '0.0.0')
+      if (compareVersion(minVersion, VERSION) > 0) {
+        errors.push(`包要求最低版本 ${minVersion}，当前 ${VERSION}，拒绝导入（不降级）`)
+      }
+
+      const botList = Array.isArray(pack.bots) ? pack.bots : []
+      const groupList = Array.isArray(pack.groups) ? pack.groups : []
+      const workflowList = Array.isArray(pack.workflows) ? pack.workflows : []
+      const knowledgeList = Array.isArray(pack.knowledge) ? pack.knowledge : []
+
+      // ── 校验二：Bot 名冲突（报错，不覆盖）──
+      const incomingNames = new Set()
       for (const entry of botList) {
         if (typeof entry?.name !== 'string' || entry.name.trim() === '') { errors.push('有一条 Bot 缺名字'); continue }
-        if (bots.find(entry.name) !== undefined) { skipped += 1; continue }
-        if (dryRun) { createdBots += 1; continue }
-        try {
-          await bots.create({
-            name: entry.name,
-            ...entry.instructions === undefined ? {} : { instructions: entry.instructions },
-            ...entry.model?.provider === undefined ? {} : { provider: entry.model.provider },
-            ...entry.model?.model === undefined ? {} : { model: entry.model.model },
-          })
-          if (Array.isArray(entry.tags)) bots.update(entry.name, { tags: entry.tags })
-          createdBots += 1
-        } catch (error) {
-          errors.push(`${entry.name}：${String(error)}`)
+        const name = entry.name.trim()
+        if (incomingNames.has(name)) errors.push(`包内 Bot 名重复：${name}`)
+        incomingNames.add(name)
+        if (bots.find(name) !== undefined) errors.push(`Bot 已存在：${name}（不覆盖）`)
+      }
+
+      // ── 校验三：工作流引用的 Bot 必须存在（包内或现有）──
+      for (const wf of workflowList) {
+        if (typeof wf?.yaml !== 'string' || wf.yaml.trim() === '') { errors.push(`工作流「${wf?.name ?? '?'}」缺 yaml`); continue }
+        const checked = workflows.validate(wf.yaml)
+        if (!checked.ok) { errors.push(`工作流「${wf.name}」不合法：${checked.errors.join('；')}`); continue }
+        for (const node of checked.definition.nodes) {
+          if (node.type === 'approval') continue
+          if (!incomingNames.has(node.bot) && bots.find(node.bot) === undefined) {
+            errors.push(`工作流「${wf.name}」引用了不存在的 Bot：${node.bot}`)
+          }
         }
+      }
+
+      // ── 校验四：知识规则结构完整（不静默丢弃）──
+      for (const rule of knowledgeList) {
+        if (typeof rule?.industry !== 'string' || rule.industry.trim() === ''
+          || typeof rule?.scene !== 'string' || rule.scene.trim() === ''
+          || typeof rule?.hookPattern !== 'string' || rule.hookPattern.trim() === '') {
+          errors.push('有一条知识规则缺 industry/scene/hookPattern')
+        }
+      }
+
+      // 不部分导入：有任何错误就整包拒绝
+      if (errors.length > 0) return { createdBots: 0, createdGroups: 0, skipped: 0, errors }
+
+      // ── 写入 ──
+      for (const entry of botList) {
+        const name = entry.name.trim()
+        if (dryRun) { createdBots += 1; continue }
+        await bots.create({
+          name,
+          ...entry.instructions === undefined ? {} : { instructions: entry.instructions },
+          ...entry.model?.provider === undefined ? {} : { provider: entry.model.provider },
+          ...entry.model?.model === undefined ? {} : { model: entry.model.model },
+        })
+        if (Array.isArray(entry.tags)) bots.update(name, { tags: entry.tags })
+        createdBots += 1
       }
 
       for (const entry of groupList) {
-        if (typeof entry?.name !== 'string') { errors.push('有一条群缺名字'); continue }
-        const exists = groups.list().some(group => group.name === entry.name)
-        if (exists) { skipped += 1; continue }
+        if (typeof entry?.name !== 'string') continue
+        if (groups.list().some(group => group.name === entry.name)) { skipped += 1; continue }
         if (dryRun) { createdGroups += 1; continue }
-        try {
-          groups.create({ name: entry.name, members: Array.isArray(entry.members) ? entry.members : [] })
-          createdGroups += 1
-        } catch (error) {
-          errors.push(`${entry.name}：${String(error)}`)
-        }
+        groups.create({ name: entry.name, members: Array.isArray(entry.members) ? entry.members : [] })
+        createdGroups += 1
       }
 
-      return { createdBots, createdGroups, skipped, errors }
+      for (const wf of workflowList) {
+        if (dryRun) continue
+        workflows.save(wf.yaml)
+      }
+
+      // 知识规则以 validated 身份入库（包里只可能是 validated）
+      for (const rule of knowledgeList) {
+        if (dryRun) continue
+        knowledge.adoptValidated(rule)
+      }
+
+      return { createdBots, createdGroups, skipped, errors: [] }
     },
   }))
 

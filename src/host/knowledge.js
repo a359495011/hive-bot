@@ -151,6 +151,43 @@ export class KnowledgeStore {
     }
   }
 
+  /**
+   * 以 validated 身份收编一条来自编制包的规则。
+   * 包里只可能带 validated——draft 在导出侧就被过滤了，这里再挡一次。
+   */
+  adoptValidated(rule) {
+    if (rule?.confidence !== undefined && rule.confidence !== 'validated') {
+      throw new Error('编制包只允许 validated 规则')
+    }
+    const record = {
+      industry: String(rule?.industry ?? '').trim(),
+      scene: String(rule?.scene ?? '').trim(),
+      owner: String(rule?.owner ?? '').trim(),
+      hookPattern: String(rule?.hookPattern ?? '').trim(),
+      provenance: {
+        sourceRun: rule?.provenance?.sourceRun ?? 'imported-pack',
+        sourceNode: rule?.provenance?.sourceNode ?? 'imported-pack',
+        derivedFrom: Array.isArray(rule?.derivedFrom) ? rule.derivedFrom.map(String) : [],
+      },
+    }
+    if (record.industry === '' || record.scene === '' || record.hookPattern === '') {
+      throw new Error('规则缺 industry/scene/hookPattern')
+    }
+    const key = KnowledgeStore.dedupeKey(record)
+    if (this.state.rules.some(existing => KnowledgeStore.dedupeKey(existing) === key)) return undefined
+    const record2 = {
+      id: `rule-pack-${this.state.rules.length + 1}-${Date.now().toString(36)}`,
+      ...record,
+      confidence: 'validated',
+      result: null,
+      createdAt: Date.now(),
+    }
+    this.state.rules.push(record2)
+    this.save()
+    this.log.info('收编编制包规则：%s（%s/%s）', record2.id, record.industry, record.scene)
+    return record2.id
+  }
+
   list(limit = 20) {
     return this.state.rules.slice(-limit)
   }
