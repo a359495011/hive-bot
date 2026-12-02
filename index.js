@@ -1234,11 +1234,17 @@ export function apply(ctx, config = {}) {
                 id: { type: 'string', required: true },
                 bot: { type: 'string', required: true },
                 state: { type: 'string', required: true },
+                type: { type: 'string' },
                 priority: { type: 'string', required: true },
                 after: { type: 'array', required: true, items: { type: 'string' } },
                 taskState: { type: 'string' },
                 attempts: { type: 'number', required: true },
                 error: { type: 'string' },
+                output: { type: 'string' },
+                deadline: { type: 'number' },
+                awaitingSince: { type: 'number' },
+                approvalDecision: { type: 'string' },
+                approvalNote: { type: 'string' },
               },
             },
           },
@@ -1254,7 +1260,32 @@ export function apply(ctx, config = {}) {
       }],
     },
     async execute(args) {
-      return workflows.status(args?.runId)
+      const r = workflows.status(args?.runId)
+      // 白名单化：只回传 schema 声明过的字段，避免新增内部字段把校验撑破
+      return {
+        runId: r.runId,
+        name: r.name,
+        state: r.state,
+        onFail: r.onFail,
+        createdAt: r.createdAt,
+        ...r.error === undefined ? {} : { error: String(r.error) },
+        nodes: r.nodes.map(n => ({
+          id: n.id,
+          bot: n.bot ?? '',
+          state: n.state,
+          priority: n.priority ?? 'interactive',
+          after: Array.isArray(n.after) ? n.after : [],
+          attempts: Number(n.attempts ?? 0),
+          ...n.type === undefined ? {} : { type: String(n.type) },
+          ...n.taskState === undefined ? {} : { taskState: String(n.taskState) },
+          ...n.error === undefined ? {} : { error: String(n.error) },
+          ...typeof n.output === 'string' ? { output: n.output.slice(0, 200) } : {},
+          ...n.deadline === undefined ? {} : { deadline: Number(n.deadline) },
+          ...n.awaitingSince === undefined ? {} : { awaitingSince: Number(n.awaitingSince) },
+          ...n.approvalDecision === undefined ? {} : { approvalDecision: String(n.approvalDecision) },
+          ...n.approvalNote === undefined ? {} : { approvalNote: String(n.approvalNote) },
+        })),
+      }
     },
   }))
 
