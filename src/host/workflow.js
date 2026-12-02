@@ -124,6 +124,11 @@ export function normalizeDefinition(raw) {
       priority,
       after,
       maxInputChars: Number(entry.max_input_chars ?? entry.maxInputChars ?? 8000),
+      // 权责：谁有权对这个节点的结果拍板。审批节点默认 human-only
+      decisionAuthority: String(entry.decision_authority ?? entry.decisionAuthority
+        ?? (rawType === 'approval' ? 'human-only' : 'auto')),
+      // 审批策略：预算门 / 合规门 / 例行（可自动批）
+      ...entry.policy === undefined ? {} : { policy: String(entry.policy) },
       // 可选：本节点要注入哪些历史规则
       ...entry.knowledge === undefined ? {} : {
         knowledge: {
@@ -404,6 +409,8 @@ export class WorkflowRunner {
         maxInputChars: node.maxInputChars,
         approvalTimeoutMs: node.approvalTimeoutMs,
         ...node.knowledge === undefined ? {} : { knowledge: node.knowledge },
+        decisionAuthority: node.decisionAuthority,
+        ...node.policy === undefined ? {} : { policy: node.policy },
         ...node.onFail === undefined ? {} : { onFail: node.onFail },
         state: NodeState.PENDING,
         attempts: 0,
@@ -445,6 +452,11 @@ export class WorkflowRunner {
           error: node.error,
           startedAt: node.startedAt,
           endedAt: node.endedAt,
+          decisionAuthority: node.decisionAuthority,
+          ...node.policy === undefined ? {} : { policy: node.policy },
+          ...node.decidedBy === undefined ? {} : { decidedBy: node.decidedBy },
+          ...node.costCalls === undefined ? {} : { costCalls: node.costCalls },
+          ...node.approvalDecision === undefined ? {} : { approvalDecision: node.approvalDecision },
         }
       }),
     }
@@ -671,6 +683,8 @@ export class WorkflowRunner {
       node.state = NodeState.RUNNING
       node.startedAt = Date.now()
       node.taskState = 'queued'
+      node.decidedBy = bot.name          // 谁执行了这个节点
+      node.costCalls = (node.costCalls ?? 0) + 1   // 成本归因：按节点计一次模型调用
       delete node.error
       // 捕获这个回合的输出，供下游 {{节点id}} 使用
       void this.bots.awaitReply(bot.sessionId, node.key).then(reply => {
