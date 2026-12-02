@@ -188,6 +188,23 @@ export class KnowledgeStore {
     return record2.id
   }
 
+  /**
+   * 晋升：draft → validated。
+   * 这是「主公审批」的动作，由人触发（工具调用即审批），不由 Agent 自己升。
+   */
+  promote(ruleId, note) {
+    const rule = this.state.rules.find(entry => entry.id === ruleId)
+    if (rule === undefined) throw new Error(`没有这条规则：${ruleId}`)
+    if (rule.confidence === 'validated') return { id: rule.id, confidence: rule.confidence, changed: false }
+    if (rule.confidence !== 'draft') throw new Error(`只有 draft 能晋升，当前是 ${rule.confidence}`)
+    rule.confidence = 'validated'
+    rule.promotedAt = Date.now()
+    rule.promotedNote = note === undefined ? '' : String(note)
+    this.save()
+    this.log.info('规则晋升为 validated：%s', ruleId)
+    return { id: rule.id, confidence: rule.confidence, changed: true }
+  }
+
   list(limit = 20) {
     return this.state.rules.slice(-limit)
   }

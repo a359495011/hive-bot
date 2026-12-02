@@ -1314,6 +1314,34 @@ export function apply(ctx, config = {}) {
   }))
 
   ctx.tools.register(defineTool({
+    name: 'hive_knowledge_promote',
+    description: `${brand} 规则晋升：把一条 draft 规则升为 validated。这是主公审批动作，只有你能触发；只有 validated 才会被编进编制包。`,
+    parameters: {
+      ruleId: { type: 'string', required: true, description: '规则 id，形如 rule-<runId>-<n>。' },
+      note: { type: 'string', description: '晋升理由，会记进规则。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          id: { type: 'string', required: true },
+          confidence: { type: 'string', required: true },
+          changed: { type: 'boolean', required: true },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: value.changed ? `已晋升 ${value.id} → ${value.confidence}` : `${value.id} 已经是 ${value.confidence}，未改动`,
+      }],
+    },
+    async execute(args) {
+      const r = knowledge.promote(String(args?.ruleId ?? ''), args?.note)
+      return { id: r.id, confidence: r.confidence, changed: r.changed }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
     name: 'hive_call',
     description: `让一个 Bot 调用另一个 Bot 并**等结果**。建等待边前做环检测：会形成「互相等待」时直接拒绝，不让两个 Bot 卡死。`,
     parameters: {
