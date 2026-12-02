@@ -157,7 +157,63 @@
 | **二级反查** | 能定位到**具体哪个节点**产出了这条规则 | 只能到 run，不知道谁干的 |
 | 状态机 | 初始 `confidence: draft` | 直接 `validated` |
 
-**现状**：🔴 **能力不存在**。`knowledge` 表只在包里定义，代码未实现；`source_run` 无字段。
+### 6.1 规则 Schema（契约先行，实现后补）
+
+```yaml
+rule:
+  id: rule-<runId>-<seq>          # 由产生它的 run 派生，天生可反查
+  industry: 女装                   # 检索维度①
+  scene: "夏季上新"                 # 检索维度②
+  owner: 卖点炼金师                 # 谁负责这条规则（唯一归属字段）
+  hook_pattern: "痛点反问 + 数字对比"
+  provenance:
+    source_run: run-mx5…          # 血缘：能反查回那次运行
+    source_node: alchemy          # 二级反查：能定位到具体节点
+    derived_from: []              # 从哪条规则演化而来（可为空）
+  confidence: draft               # draft → validated → deprecated
+  result: null                    # v2 接真实数据后回填
+  createdAt: 1796183000000
+```
+
+**三条硬约束**
+1. `id` 由 `runId + seq` 派生 —— 保证「有规则必有来源」，不给出无主规则。
+2. `confidence` 初始只能是 `draft`，**v1 不允许自动升 validated**（升级必须经主公审批）。
+3. `provenance.source_node` 必填 —— 这是「二级反查」的落点，缺了就只能查到 run、查不到谁干的。
+
+### 6.2 写入接口：knowledge_sink
+
+```js
+knowledge_sink({
+  runId,
+  nodeId,                 // 产出规则的节点
+  rules: [ … ],           // 要沉淀的规则（只能 draft）
+  mode: 'draft_only',     // v1 唯一允许值
+})
+// 返回：{ created: [ruleId...], skipped: [{ reason }] }
+```
+
+**为什么必须走接口而不是直接写文件**：写入与反查必须是同一个入口，否则写进去的 rule 和反查出来的 run 可能对不上——那正是第 6 项要防的。
+
+**去重**：同一 `(scene, hook_pattern)` 重复沉淀时按 `skipped: duplicate` 处理，不静默覆盖。
+
+### 6.3 反查接口：knowledge_trace
+
+```js
+knowledge_trace({ ruleId })
+// 返回：
+// {
+//   rule: { … },
+//   run: { runId, state, nodes: [...] },   // 能回看那次运行
+//   sourceNode: 'alchemy',                  // 能定位到具体节点
+//   producedAt: 1796183000000
+// }
+```
+
+**验收用法**：拿一条 rule → `knowledge_trace` → 若 `run` 为空或 `sourceNode` 为空，判红。
+
+---
+
+**现状**：🔴 **能力不存在**。`knowledge` 表只在包里定义，代码未实现；`source_run` / `source_node` 无字段。
 
 **这条没绿之前，不要接任何"自我进化"功能**——沉淀是空转，进化就是幻觉。
 
