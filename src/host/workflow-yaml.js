@@ -80,21 +80,22 @@ function tokenize(source) {
     if (/^\s*#/.test(raw)) continue
     if (/^\s*\t/.test(raw)) throw new Error('缩进请用空格，不要用制表符')
     const indent = raw.length - raw.trimStart().length
-    const content = stripComment(raw.trimStart())
+    const rawText = raw.trimStart()
+    const content = stripComment(rawText)
     if (content === '') continue
     if (content.startsWith('-') && (content.length === 1 || content[1] === ' ')) {
       const rest = content.slice(1).trim()
-      if (rest === '') { items.push({ indent, dash: true, text: '' }); continue }
+      if (rest === '') { items.push({ indent, dash: true, text: '', raw: rawText }); continue }
       if (isMappingStart(rest)) {
         // `- id: a` → 一条占位横线 + 一个更深缩进的映射项
-        items.push({ indent, dash: true, text: '' })
-        items.push({ indent: indent + 2, text: rest })
+        items.push({ indent, dash: true, text: '', raw: rawText })
+        items.push({ indent: indent + 2, text: rest, raw: rawText })
         continue
       }
-      items.push({ indent, dash: true, text: rest })
+      items.push({ indent, dash: true, text: rest, raw: rawText })
       continue
     }
-    items.push({ indent, text: content })
+    items.push({ indent, text: content, raw: rawText })
   }
   return items
 }
@@ -162,7 +163,7 @@ function parseBlockScalar(items, i, blockIndent) {
     if (item.blank === true) { chunks.push(''); index += 1; continue }
     if (item.indent <= blockIndent) break
     seen = true
-    chunks.push(item.text ?? '')
+    chunks.push(item.raw ?? item.text ?? '')
     index += 1
   }
   if (!seen) return { value: '', index }
