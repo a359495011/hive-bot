@@ -1,0 +1,26 @@
+{
+  "_note": "给人看/给检索用的商品结构化文件，内容与 客服-data.json 的 products 段一致；落盘目的是让装机人能单独更新商品，不必改整个数据包。",
+  "updated_at": "2026-12-02",
+  "products": [
+    {
+      "id": "8967",
+      "name": "【闪瘦腿精裤】8967",
+      "full_name": "加绒加厚高腰宽松显瘦垂感阔腿直筒裤",
+      "price": 59.9,
+      "currency": "CNY",
+      "selling_points": ["高腰", "宽松显瘦", "加绒加厚", "垂感好", "修饰腿型（修容裤）"],
+      "variants": ["加绒加厚款", "常规款"],
+      "service": {
+        "shipping_insurance": true,
+        "fast_refund": true,
+        "return_policy": "7天无理由退货",
+        "delivery_eta": "预计 12月5日 送达",
+        "free_shipping": true
+      },
+      "sizing": {
+        "M": "身高 150-170cm，体重 80-100 斤"
+      },
+      "care": "正常洗涤不掉色；按水洗标机洗或手洗"
+    }
+  ]
+}
