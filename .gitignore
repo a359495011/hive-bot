@@ -5,3 +5,6 @@ dist/
 .DS_Store
 Thumbs.db
 *.log
+# 会话记忆归档：docs/sessions 下的 .log 必须入库（见 docs/换机复活手册.md）
+!docs/sessions/
+!docs/sessions/*.log
