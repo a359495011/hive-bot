@@ -403,6 +403,7 @@ export class WorkflowRunner {
         after: node.after.slice(),
         maxInputChars: node.maxInputChars,
         approvalTimeoutMs: node.approvalTimeoutMs,
+        ...node.knowledge === undefined ? {} : { knowledge: node.knowledge },
         ...node.onFail === undefined ? {} : { onFail: node.onFail },
         state: NodeState.PENDING,
         attempts: 0,
