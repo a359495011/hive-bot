@@ -1414,6 +1414,8 @@ export function apply(ctx, config = {}) {
           errors: { type: 'array', required: true, items: { type: 'string' } },
           warnings: { type: 'array', required: true, items: { type: 'string' } },
           order: { type: 'array', required: true, items: { type: 'string' } },
+          nodeCount: { type: 'number', description: '节点数；仅在 YAML 可解析时返回' },
+          onFail: { type: 'string', description: '整轮失败策略；仅在 YAML 可解析时返回' },
         },
       },
       render: textRender,
