@@ -52,30 +52,45 @@ text=[来自 文案] 白名单已生效。
 
 ---
 
-## 三、⚠️ 已知缺口：全局工具未被卡
+## 三、全局工具卡点 —— ✅ 已实现（B 方案，root 挂载）
 
-| 项 | 说明 |
-|---|---|
-| 受管控 | **作用域工具**（每 Bot 单独注册，当前只有 `hive_message`） |
-| 未受管控 | **全局工具 36 个**（`hive_bot_*`、`hive_workflow_*`、`hive_knowledge_*` …） |
+**第一轮探路结论（保留）**：把钩子挂在插件自己的 `ctx` 上**收不到 Bot 的调用**——`tools/pre-execute` 是按 `scopeTarget(this.tools, exec.agent)` 派发的，Bot agent 不在插件 ctx 子树里。
 
-**原因**：全局工具在插件初始化时注册到工具表，对所有 Agent 可见；`canUse` 只在**作用域工具注册处**有卡点，管不到全局注册。
+**第二轮（生效）**：挂到 `ctx.root` 即可覆盖，实测能收到 Bot 的调用。
 
-**这不是 bug，是 A 方案的设计边界**——已实测确认，不是推测。
-
-### B 方案（待探）
-
-要卡全局工具，先回答一个问题：
-
-```
-DSH 的工具调用入口是 agent.tools[name](args) 直取，还是 callTool(name, args) 走中间件？
-  前者 → 要改宿主，成本高
-  后者 → 加一层过滤即可
+```js
+ctx.root.on('tools/pre-execute', async (exec, next) => {
+  const bot = bots.findByAgent(exec?.agent?.id)   // agent.id === bot.sessionId（实测）
+  if (bot === undefined) return next()            // 非 Hive agent 放行
+  if (!bots.canUse(bot, exec.name)) {             // 工具名用 exec.name（实测）
+    console.error(`[DENY] bot=${bot.name}(${bot.id}) tool=${exec.name}`)
+    return { kind: 'deny', reason: `工具调用被拒：bot=${bot.name}(${bot.id}) tool=${exec.name}，不在 allowedTools 内` }
+  }
+  return next()
+})
 ```
 
-**状态**：未探。探完再决定做不做。
+### 六条实测（2026-12-02 15:45–15:50）
 
----
+| # | 判据 | 结果 | 证据 |
+|---|---|---|---|
+| a | 配白名单的 Bot 调全局工具 → deny | ✅ | `bot=文案(bot-30aa09fd) tool=hive_workflow_status，不在 allowedTools 内` |
+| b | 配了 hive_message 的 Bot 能转派 | ✅ | 文案「已发」1965ms |
+| c | 未配置的 Bot 调任何工具 → deny | ✅ | `bot=越权测试(bot-d4964021) tool=hive_hello` |
+| d | 错误格式含名称+id+工具名 | ✅ | 三条错误格式一致 |
+| e | 主会话调工具不受影响 | ✅ | `hive_hello` 正常，botCount=22 |
+| f | 工作流派单链路不被打断 | ✅ | 双节点串行：`ok`→「已发」、`denied`→拒绝，整单 succeeded |
+
+### ⚠️ 已知未验（不假装覆盖）
+
+① **Bot「未绑会话」时**，`findByAgent` 返回 `undefined` → 当前按"非 Hive"放行。场景暂不存在，真出现时补 `isPendingAgent`。
+② **工作流「多节点并行派单」未单独验**——f 验的是双节点**串行**。串行通过 ≠ 并行通过，并行可能走不同调度路径。
+
+### 封口声明
+
+除以下两种情况，不再回头改这条线：
+1. ① 或 ② 真出现且行为不对
+2. 钩子本身有漏洞（可被绕过）
 
 ## 四、迁移
 

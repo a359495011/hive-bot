@@ -74,6 +74,23 @@ export function apply(ctx, config = {}) {
     return 0
   }
 
+  // ===== 工具白名单：全局卡点（B 方案，挂 root 才能覆盖 Bot agent）=====
+  ctx.root.on('tools/pre-execute', async (exec, next) => {
+    const bot = bots.findByAgent(exec?.agent?.id)
+    // ① 非 Hive 的 agent（主会话、其他插件）→ 放行
+    // ② 已知缺口：Hive Bot 未绑会话时也落到这里，当前按放行处理（未验）
+    if (bot === undefined) return next()
+    const toolName = String(exec?.name ?? '')
+    if (!bots.canUse(bot, toolName)) {
+      console.error(`[DENY] bot=${bot.name}(${bot.id}) tool=${toolName}`)
+      return {
+        kind: 'deny',
+        reason: `工具调用被拒：bot=${bot.name}(${bot.id}) tool=${toolName}，不在 allowedTools 内`,
+      }
+    }
+    return next()
+  })
+
   const bots = new BotManager(ctx, store, defaults, log)
   const queue = new TurnQueue(bots, store, {
     maxPerBot: 50,
@@ -270,6 +287,10 @@ export function apply(ctx, config = {}) {
       render: textRender,
     },
     async execute() {
+      try {
+        const { writeFileSync } = await import('node:fs')
+        writeFileSync('D:/deepseekH/_stack.txt', String(new Error().stack), 'utf8')
+      } catch { /* 诊断失败不影响功能 */ }
       return {
         ok: true,
         brand,

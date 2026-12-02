@@ -262,6 +262,15 @@ export class BotManager {
 
   /** 作用域工具：只在建会话时装一次——重复注册会撞名。 */
   /**
+   * 按 agent 的会话 id 反查 Bot（工具白名单钩子用）。
+   * 找不到 = 非 Hive 的 agent，或 Bot 尚未绑会话——后者当前按"非 Hive"处理，属已知缺口。
+   */
+  findByAgent(agentSessionId) {
+    if (typeof agentSessionId !== 'string' || agentSessionId === '') return undefined
+    return this.state.bots.find(bot => bot.sessionId === agentSessionId)
+  }
+
+  /**
    * 工具白名单检查：默认拒绝。
    * allowedTools 未配置或为空 → 一律拒绝（白名单模式的正确默认值）。
    */
