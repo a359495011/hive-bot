@@ -61,7 +61,31 @@
 | `c` 状态 | 未启动 | 已启动（说明用假成功推进了） |
 | 队列侧 | 该任务进 `orphan` 池，**`messageId` 与原文可见、可捞回** | 消失 |
 
-**现状**：`orphan` 池 ✅ 有（含原文与 messageId，可 `retry`/`discard`）；`interrupted` 状态 ✅ 有（`RunState.INTERRUPTED`）——但**是否真的在重启时置位，未验**。
+**现状**：`orphan` 池 ✅ 有（含原文与 messageId，可 `retry`/`discard`）；`interrupted` 状态 ✅ 有（`RunState.INTERRUPTED`）。
+
+> **第 2 项修复记录（红 → 修 → 绿）**
+>
+> **初测（12:25）**：🔴 红 —— 谎报完成。
+> 死前 `long: running / 队列:delivered`，强杀重启后 `long: settled`、整单 `succeeded`。
+>
+> **根因 1**：`restore()` 只扫 `queued`/`inflight`，**漏了 `delivered`**。
+> 宿主被杀时任务恰恰卡在 `delivered`；残留的任务在重启后收到 Bot 会话恢复发出的 `turn/end`，被标成 settled。
+>
+> **根因 2**：`settleRun` 只认 `failed`——
+> 旧逻辑 `failed.length > 0 ? FAILED : SUCCEEDED` 把 `canceled` 当成"既没失败就等于成功"。
+>
+> **为什么两层都漏**（比"修了什么"更重要）：
+> - 状态枚举按**队列视角**写（queued/inflight），漏了**投递视角**（delivered）；
+> - 终态判定用**二元思维**（failed vs 非 failed），没考虑**三元状态**（settled / canceled / failed）。
+>
+> **修复**：`a1b2…` ① `restore()` 纳入 `delivered`；② `settleRun` 改为 `failed || canceled → 整单 failed`，错误写 `canceled-nodes: …`。
+>
+> **硬约束（写入契约）**：**`canceled` 是"没干活"，不是"干完了"。只有全部 `settled` 才算成功。**
+>
+> **复测（12:33）**：✅ 绿
+> - 整单 `interrupted`（不是 succeeded）
+> - `long` → `canceled`、`原因:interrupted`（不是 settled）
+> - orphan 池保留原文：`wf-run-mx5mpf4e-v0jo-long-1` → `text="请写一篇 5000 字的女装直播话术…"`，可 `retry` 重投
 
 **为什么这是命门**：一个会说"我做完了"其实没做的系统，比一个会报错的系统危险十倍。
 
@@ -258,7 +282,7 @@ sendMessageToMaster({
 | 0.1 | 变量非空传递 | ✅ 绿 | 全部 | — | 12-02 11:00 | b 收到「连衣裙」 |
 | 0.2 | 线性按序执行 | ✅ 绿 | 全部 | — | 12-02 11:00 | a→b→c 顺序 settled |
 | 1 | 失败不污染整图 | ✅ 绿 | 所有并行/分支工作流 | — | 12-02 11:2x | `bad failed:unreachable`；`tail canceled aborted-by: bad`；`side settled` 不受影响（run-mx5k2op5） |
-| 2 | 重启语义保真 | ⬜ 待测 | **6、7、所有建 Bot** | | | **命门**，需 kill -9，留到最后做 |
+| 2 | 重启语义保真 | ✅ 绿（红→修→绿） | ~~6、7、所有建 Bot~~ 已解除 | — | 12-02 12:33 | **命门**。初测谎报 succeeded；修 restore 漏 delivered + settleRun 认 canceled 为成功；复测 `interrupted`，节点 `canceled`，orphan 保留原文 |
 | 3 | 不被合并吃掉 | ✅ 绿 | 任何依赖节点终态的审批流 | — | 12-02 11:16 | 同一 Bot 两个并行节点 `left-1`/`right-1` 均 `merged=False`，独立 settled（run-mx5jw13u） |
 | 4 | 在途不静默消失 | ✅ 绿（修后复测） | 长任务可靠性 | — | 12-02 11:47 | **先判红**：删 Bot 后任务留在 queue 指向已删除 Bot（幽灵任务）。修复：`orphanBot` 同时从内存桶与 `state.queue` 摘除。复测 `task-mx5l4gv3-gcyi` → `state=orphan error=bot-removed`，原文完整保留 |
 | 5a | steer 插话 | 🔴 能力不存在 | 回合内交互 | — | 12-02 | 全仓无 `steer` 调用，只有排队等下一回合 |
