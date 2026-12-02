@@ -319,6 +319,7 @@ export function apply(ctx, config = {}) {
       provider: { type: 'string', description: '模型 provider，省略用默认路由。' },
       model: { type: 'string', description: '模型 id，省略用默认路由。' },
       allowedTools: { type: 'array', items: { type: 'string' }, description: '作用域工具白名单，例如 ["hive_message"]；不配即全部拒绝（默认拒绝）。' },
+      workbookPath: { type: 'string', description: '工作册路径（相对工作区或绝对路径）。文件缺失/为空/超 8000 字都会拒绝创建；内容会拼到 instructions 尾部作为法则。' },
     },
     output: {
       schema: {

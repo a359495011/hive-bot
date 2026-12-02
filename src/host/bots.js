@@ -197,10 +197,27 @@ export class BotManager {
     if (name === '') throw new Error('Bot 名字不能为空')
     if (this.state.bots.some(bot => bot.name === name)) throw new Error(`已存在同名 Bot：${name}`)
 
+    // 工作册：存在性校验。指向的文件缺失或为空 → 直接拒绝，不静默降级
+    const workbookPath = typeof input.workbookPath === 'string' ? input.workbookPath.trim() : ''
+    let workbookText = ''
+    if (workbookPath !== '') {
+      const { readFileSync, existsSync } = await import('node:fs')
+      const { isAbsolute, resolve } = await import('node:path')
+      const full = isAbsolute(workbookPath) ? workbookPath : resolve(process.cwd(), workbookPath)
+      if (!existsSync(full)) throw new Error(`工作册不存在：${workbookPath}（解析为 ${full}）`)
+      workbookText = String(readFileSync(full, 'utf8')).trim()
+      if (workbookText === '') throw new Error(`工作册为空：${workbookPath}`)
+      if (workbookText.length > 8000) throw new Error(`工作册过长（${workbookText.length} 字 > 8000）：${workbookPath}`)
+    }
+    const baseInstructions = String(input.instructions ?? '').trim() || `你是 ${name}。简洁、直接、只做被交代的事。`
+
     const bot = {
       id: `bot-${randomUUID().slice(0, 8)}`,
       name,
-      instructions: String(input.instructions ?? '').trim() || `你是 ${name}。简洁、直接、只做被交代的事。`,
+      instructions: workbookText === ''
+        ? baseInstructions
+        : `${baseInstructions}\n\n---\n\n${workbookText}`,
+      ...workbookPath === '' ? {} : { workbookPath },
       allowedTools: Array.isArray(input.allowedTools) ? input.allowedTools.map(String) : [],
       model: {
         ...this.defaults.model,
