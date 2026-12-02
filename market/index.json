@@ -2,8 +2,24 @@
   "source": {
     "name": "Hive 编制包源",
     "version": 1,
-    "updated_at": "2026-12-02T10:54:41.469Z",
+    "updated_at": "2026-12-02T12:12:08.789Z",
     "base_url": "https://example.com/packs"
   },
-  "packs": []
+  "packs": [
+    {
+      "id": "001",
+      "name": "商务+客服",
+      "industry": "电商",
+      "pack_version": 1,
+      "min_hivebot_version": "0.2.0",
+      "path": "电商/001-商务+客服.hive-pack.json",
+      "url": "https://example.com/packs/电商/001-商务+客服.hive-pack.json",
+      "bytes": 4396,
+      "sha256": "f633cccee3a164339fc6551d489231b7687777cacb42ee7444a4caf6fe6200a6",
+      "botCount": 3,
+      "groupCount": 2,
+      "workflowCount": 2,
+      "status": "验过可用"
+    }
+  ]
 }
