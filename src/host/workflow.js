@@ -88,7 +88,8 @@ export function normalizeDefinition(raw) {
     if (id === '') { errors.push(`${where}缺 id`); return }
 
     const bot = String(entry.bot ?? '').trim()
-    if (bot === '') errors.push(`节点 ${id} 缺 bot：要指定由哪个 Bot 执行`)
+    const isApproval = (entry.type ?? 'task') === 'approval'
+    if (bot === '' && !isApproval) errors.push(`节点 ${id} 缺 bot：要指定由哪个 Bot 执行`)
 
     const prompt = String(entry.prompt ?? entry.text ?? '').trim()
     if (prompt === '') errors.push(`节点 ${id} 缺 prompt：这一轮要让它做什么`)
