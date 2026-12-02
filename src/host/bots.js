@@ -427,6 +427,34 @@ export class BotManager {
     }
   }
 
+  /**
+   * 派一件事给 Bot 并等它的回复（工作流用）。
+   * 与 send 的区别：走正常队列（保留优先级/节流/单飞），不走旁路。
+   * @returns {Promise<{reply:string, state:string, error?:string}>}
+   */
+  async dispatch(bot, text, options = {}) {
+    if (this.queue === undefined) return { reply: '', state: 'no-queue' }
+    const timeoutMs = options.timeoutMs ?? 300_000
+    const enqueued = this.queue.enqueue(bot, {
+      text,
+      messageId: options.messageId ?? `dispatch-${randomUUID()}`,
+      traceId: options.traceId,
+      priority: options.priority ?? 'interactive',
+      noMerge: options.noMerge === true,
+      workflowRunId: options.workflowRunId,
+      workflowNodeId: options.workflowNodeId,
+    })
+    if (enqueued.accepted !== true) return { reply: '', state: enqueued.reason ?? 'rejected' }
+
+    const replyPromise = this.awaitReply(bot.sessionId, enqueued.task.id)
+    const outcome = await this.queue.waitFor(enqueued.task.id, timeoutMs)
+    if (outcome.state !== 'settled') {
+      this.dropReplyWaiter(bot.sessionId, enqueued.task.id)
+      return { reply: '', state: outcome.state, error: outcome.error === undefined ? undefined : String(outcome.error) }
+    }
+    return { reply: await replyPromise, state: 'settled' }
+  }
+
   /** 无队列时的直投路径（保留给早期调试）。 */
   async sendDirect(bot, text, timeoutMs) {
     const handle = await this.ensureLive(bot)

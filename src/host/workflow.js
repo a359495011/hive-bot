@@ -22,6 +22,7 @@ import { parseYaml } from './workflow-yaml.js'
 export const NodeState = {
   PENDING: 'pending',
   RUNNING: 'running',
+  AWAITING: 'awaiting-approval',
   SETTLED: 'settled',
   FAILED: 'failed',
   SKIPPED: 'skipped',
@@ -100,6 +101,10 @@ export function normalizeDefinition(raw) {
       else errors.push(`节点 ${id} 的 after 要写成数组，例如 [a, b]`)
     }
 
+    const rawType = entry.type ?? 'task'
+    if (rawType !== 'task' && rawType !== 'approval') {
+      errors.push(`节点 ${id} 的 type 只能是 task / approval，收到：${String(rawType)}`)
+    }
     const nodePolicy = normalizePolicy(entry.on_fail ?? entry.onFail, undefined)
     if ((entry.on_fail ?? entry.onFail) !== undefined && nodePolicy === undefined) {
       errors.push(`节点 ${id} 的 on_fail 非法：${String(entry.on_fail ?? entry.onFail)}`)
@@ -112,10 +117,13 @@ export function normalizeDefinition(raw) {
 
     nodes.push({
       id,
+      type: rawType,
       bot,
       prompt,
       priority,
       after,
+      maxInputChars: Number(entry.max_input_chars ?? entry.maxInputChars ?? 8000),
+      approvalTimeoutMs: Number(entry.approval_timeout_ms ?? entry.approvalTimeoutMs ?? 12 * 3600 * 1000),
       ...nodePolicy === undefined ? {} : { onFail: nodePolicy },
     })
   })
@@ -480,12 +488,55 @@ export class WorkflowRunner {
   }
 
   /** 一次心跳：回收终态 → 派发就绪 → 判定整轮是否收尾。 */
+  /**
+   * 主公审批：通过则继续，驳回则终止整单。
+   * 只接受 awaiting-approval 状态的节点。
+   */
+  approve(runId, nodeId, decision, note) {
+    const run = this.runOf(runId)
+    if (run === undefined) throw new Error(`没有这次运行：${runId}`)
+    const node = run.nodes[nodeId]
+    if (node === undefined) throw new Error(`没有这个节点：${nodeId}`)
+    if (node.state !== NodeState.AWAITING) throw new Error(`节点 ${nodeId} 当前不是待审批状态（${node.state}）`)
+
+    node.approvalDecision = decision === 'pass' ? 'pass' : 'reject'
+    node.approvalNote = note === undefined ? '' : String(note)
+    node.endedAt = Date.now()
+
+    if (node.approvalDecision === 'pass') {
+      node.state = NodeState.SETTLED
+      node.output = `主公已批准${note === undefined ? '' : '：' + String(note)}`
+      this.log.info('工作流审批通过：%s/%s', run.name, nodeId)
+    } else {
+      node.state = NodeState.FAILED
+      node.error = `rejected-by-owner${note === undefined ? '' : '：' + String(note)}`
+      run.state = RunState.FAILED
+      run.endedAt = Date.now()
+      this.log.warn('工作流被驳回：%s/%s（%s）', run.name, nodeId, node.approvalNote)
+    }
+    this.store.save(this.state())
+    this.tick()
+    return { runId: run.id, nodeId, state: node.state, runState: run.state }
+  }
+
   tick() {
     const state = this.state()
     let changed = false
     for (const run of state.workflows.runs) {
       if (run.state !== RunState.RUNNING) continue
       if (this.collect(run) === true) changed = true
+      // 审批超时：挂了太久就终止，不无限占着上下文
+      for (const node of Object.values(run.nodes)) {
+        if (node.state !== NodeState.AWAITING) continue
+        if (node.deadline === undefined || Date.now() < node.deadline) continue
+        node.state = NodeState.FAILED
+        node.error = 'approval-timeout'
+        node.endedAt = Date.now()
+        run.state = RunState.FAILED
+        run.endedAt = Date.now()
+        this.log.warn('审批超时，工作流终止：%s/%s', run.name, node.id)
+        changed = true
+      }
       if (this.advance(run) === true) changed = true
       if (this.settleRun(run) === true) changed = true
       run.updatedAt = Date.now()
@@ -532,9 +583,38 @@ export class WorkflowRunner {
     return changed
   }
 
+  /**
+   * 渲染提示词：把 {{节点id}} 或 {{节点id 输出}} 替换成上游节点的输出。
+   * 上游没输出时写明确错误，不静默留空——空白的 prompt 会让模型自由发挥。
+   */
+  renderPrompt(run, node) {
+    const text = String(node.prompt ?? '').replace(
+      /\{\{\s*([\w\u4e00-\u9fa5-]+)(?:\s*输出)?\s*\}\}/g,
+      (match, depId) => {
+        const dep = run.nodes[depId]
+        if (dep === undefined) return `[错误：不存在节点 ${depId}]`
+        if (typeof dep.output !== 'string' || dep.output === '') return `[错误：节点 ${depId} 尚无输出]`
+        return dep.output
+      },
+    )
+    const limit = node.maxInputChars ?? 8000
+    if (text.length <= limit) return text
+    return text.slice(0, limit) + `\n\n[已截断：原始 ${text.length} 字，上限 ${limit}]`
+  }
+
   /** 派一个节点：节点不入自己的执行器，只往队列里塞一条。 */
   startNode(run, node) {
     if (run.state !== RunState.RUNNING) return false
+
+    // 审批节点：不派给 Bot，直接挂起等人
+    if (node.type === 'approval') {
+      node.state = NodeState.AWAITING
+      node.awaitingSince = Date.now()
+      node.deadline = Date.now() + (node.approvalTimeoutMs ?? 12 * 3600 * 1000)
+      this.log.info('工作流等待审批：%s/%s', run.name, node.id)
+      return true
+    }
+
     const bot = this.bots.find(node.bot)
     if (bot === undefined) {
       this.failNode(run, node, `bot-not-found: ${node.bot}`)
@@ -544,8 +624,9 @@ export class WorkflowRunner {
     const messageId = `wf-${run.id}-${node.id}-${node.attempts}`
     node.messageId = messageId
     node.key = this.queue.keyOf(messageId, bot.id)
+    const rendered = this.renderPrompt(run, node)
     const result = this.queue.enqueue(bot, {
-      text: node.prompt,
+      text: rendered,
       messageId,
       traceId: `trace-${run.id}`,
       priority: node.priority,
@@ -559,6 +640,11 @@ export class WorkflowRunner {
       node.startedAt = Date.now()
       node.taskState = 'queued'
       delete node.error
+      // 捕获这个回合的输出，供下游 {{节点id}} 使用
+      void this.bots.awaitReply(bot.sessionId, node.key).then(reply => {
+        if (typeof reply !== 'string' || reply === '') return
+        node.output = reply.length > 4000 ? reply.slice(0, 4000) + '\n[输出已截断]' : reply
+      }).catch(() => { /* 拿不到输出不阻塞流程 */ })
       this.log.info('工作流派发：%s/%s → %s（%s）', run.name, node.id, bot.name, node.priority)
       return true
     }

@@ -1301,6 +1301,39 @@ export function apply(ctx, config = {}) {
   }))
 
   ctx.tools.register(defineTool({
+    name: 'hive_workflow_approve',
+    description: '审批一个停在等待状态的 Hive 工作流节点：pass 继续执行，reject 终止整单。',
+    parameters: {
+      runId: { type: 'string', required: true, description: '工作流运行 id。' },
+      nodeId: { type: 'string', required: true, description: '审批节点的 id。' },
+      decision: { type: 'string', required: true, description: 'pass 或 reject。' },
+      note: { type: 'string', description: '审批备注，会写进节点输出。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          runId: { type: 'string', required: true },
+          nodeId: { type: 'string', required: true },
+          state: { type: 'string', required: true },
+          runState: { type: 'string', required: true },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: `节点 ${value.nodeId} → ${value.state}；整单 ${value.runState}`,
+      }],
+    },
+    async execute(args) {
+      const decision = String(args?.decision ?? '').trim()
+      if (decision !== 'pass' && decision !== 'reject') throw new Error('decision 只能是 pass 或 reject')
+      const r = workflows.approve(args?.runId, args?.nodeId, decision, args?.note)
+      return { runId: r.runId, nodeId: r.nodeId, state: r.state, runState: r.runState }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
     name: 'hive_workflow_cancel',
     description: `取消一次 ${brand} 工作流运行：停止派发新节点，未开始的节点标 canceled。已在跑的回合不会被打断（DSH 没有回合内中断）。`,
     parameters: {
