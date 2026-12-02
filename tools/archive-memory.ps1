@@ -64,23 +64,33 @@ $report = [ordered]@{
 "repo: $repo"
 "DSH_HOME: $dshHome"
 
-# ── 1) 会话日志 ──
+# ── 1) 会话日志（按日期窗口选会话；源文件比日志新则重解）──
 if (-not (Test-Path -LiteralPath $sessionsRoot)) {
   $report.sessionLog = "MISSING: 会话目录不存在 $sessionsRoot"
-} elseif ((Test-Path -LiteralPath $logOut) -and (Get-Item -LiteralPath $logOut).Length -gt 0) {
-  $report.sessionLog = "已存在（$((Get-Item -LiteralPath $logOut).Length) bytes），跳过解包"
 } else {
-  $latest = Get-ChildItem -LiteralPath $sessionsRoot -Recurse -File -Filter 'session.v4.jsonl.zstd' |
-    Sort-Object LastWriteTime -Descending | Select-Object -First 1
-  if ($null -eq $latest) {
-    $report.sessionLog = 'MISSING: 没找到 .jsonl.zstd'
-  } elseif ($DryRun) {
-    $report.sessionLog = "DRY-RUN 将解包 $($latest.FullName)"
+  $candidates = Get-ChildItem -LiteralPath $sessionsRoot -Recurse -File -Filter 'session.v4.jsonl.zstd' |
+    Where-Object { $_.LastWriteTime.ToString('yyyy-MM-dd') -eq $Date }
+  $candidateCount = @($candidates).Count
+  if ($candidateCount -eq 0) {
+    $report.sessionLog = "MISSING: $Date 当天没有会话文件（目录 $sessionsRoot）"
   } else {
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $logOut) | Out-Null
-    & $node $unpacker $latest.FullName $logOut
-    if ($LASTEXITCODE -ne 0) { throw "解包失败（exit=$LASTEXITCODE）：$($latest.FullName)" }
-    $report.sessionLog = "解包成功（$((Get-Item -LiteralPath $logOut).Length) bytes，源 $($latest.LastWriteTime.ToString('MM-dd HH:mm'))）"
+    # 同日多个会话时取「最近活跃」的那个（当天的真实工作会话一定是最后还在写的）；
+    # 不用体积：巡检/告警类会话可能更大，会把主会话挤掉。
+    $source = $candidates | Sort-Object @{Expression='LastWriteTime';Descending=$true}, @{Expression='Length';Descending=$true} | Select-Object -First 1
+    $logStale = $true
+    if ((Test-Path -LiteralPath $logOut) -and (Get-Item -LiteralPath $logOut).Length -gt 0) {
+      $logStale = (Get-Item -LiteralPath $logOut).LastWriteTime -lt $source.LastWriteTime
+    }
+    if (-not $logStale) {
+      $report.sessionLog = "已存在且不旧于源文件（$((Get-Item -LiteralPath $logOut).Length) bytes，候选 $candidateCount 个），跳过"
+    } elseif ($DryRun) {
+      $report.sessionLog = "DRY-RUN 将解包 $($source.FullName)（候选 $candidateCount 个）"
+    } else {
+      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $logOut) | Out-Null
+      & $node $unpacker $source.FullName $logOut
+      if ($LASTEXITCODE -ne 0) { throw "解包失败（exit=$LASTEXITCODE）：$($source.FullName)" }
+      $report.sessionLog = "解包成功（$((Get-Item -LiteralPath $logOut).Length) bytes，源 $($source.Name.Substring(0,20))… $($source.LastWriteTime.ToString('MM-dd HH:mm'))，候选 $candidateCount 个）"
+    }
   }
 }
 
