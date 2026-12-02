@@ -88,7 +88,25 @@ pwsh -NoProfile -File tools/archive-memory.ps1 -Commit
 
 ---
 
-## 六、交接说明
+## 六、自动触发（B 方案，已挂）
+
+- 定时任务：`schedule-838c4b5d-5ede-4acc-81c1-263ba003d122`
+- 频率：**每日 20:30（Asia/Shanghai）**，每次开一个独立新会话（cwd `D:\deepseekH`）
+- 动作：只跑 `tools/` 下的归档脚本 + 本地 commit，**不 push**
+- 失败处理：脚本 exit≠0 时贴原始错误并停止，不写"已完成"、不手动补写文件
+- 若宿主当时没开：DSH 只补投最近一次错过的触发，不会补跑多天——漏了要手动补
+
+### 手动补跑（漏触发时）
+
+```powershell
+pwsh -NoProfile -File D:\deepseekH\hive-bot\tools\archive-memory.ps1 -Date 2026-12-03 -Commit
+```
+
+> 注意：`-Date` 只决定文件名，**内容仍取当前最新会话**；补跑历史日期需先把对应会话文件放回原位（未验证，见《换机复活手册》）。
+
+---
+
+## 七、交接说明
 
 任何人（或 AI）接手，只需三份文件即可继续：
 
