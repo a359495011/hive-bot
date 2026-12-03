@@ -209,9 +209,9 @@ export class TurnQueue {
    */
   cancel(taskId, reason) {
     const state = this.state()
-    const live = state.queue.find(task => task.id === taskId || task.key === taskId)
+    const live = state.queue.find(task => task.id === taskId || task.key === taskId || task.workId === taskId)
     if (live === undefined) {
-      const gone = [...state.orphans, ...state.history].find(task => task.id === taskId || task.key === taskId)
+      const gone = [...state.orphans, ...state.history].find(task => task.id === taskId || task.key === taskId || task.workId === taskId)
       if (gone === undefined) throw new Error(`没有这条任务：${taskId}`)
       throw new Error(`任务已是终态（${gone.state}），不能取消`)
     }
@@ -458,6 +458,10 @@ export class TurnQueue {
     const now = Date.now()
     const task = {
       id: `task-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      // workId：一件事的稳定身份；id/key 保留兼容旧调用。
+      workId: input.workId ?? `work-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      kind: input.kind ?? 'foreground',
+      revision: 1,
       key,
       botId: bot.id,
       text,
@@ -480,6 +484,10 @@ export class TurnQueue {
       ...input.workflowRunId === undefined ? {} : { workflowRunId: input.workflowRunId },
       ...input.workflowNodeId === undefined ? {} : { workflowNodeId: input.workflowNodeId },
     }
+    // 根 work 与回信地址：没有就取自己/默认人，保证每条 work 都能被对账。
+    task.rootWorkId = input.rootWorkId ?? task.workId
+    task.parentWorkId = input.parentWorkId
+    task.returnAddress = input.returnAddress ?? (task.kind === 'group' && input.groupId !== undefined ? `room:${input.groupId}` : 'human')
     list.push(task)
     this.state().queue.push(task)
     this.store.save(this.state())
