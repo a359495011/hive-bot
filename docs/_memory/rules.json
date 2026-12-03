@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "rule-self-mx6ydtwc-1",
+      "layer": "self",
+      "scope": "工程纪律",
+      "rule": "改 schema 前必须先用宿主真校验器离线预演，两种值都跑（有字段/无字段）",
+      "evidence": [
+        "12-02 第 5 次复现"
+      ],
+      "confidence": "draft",
+      "createdAt": 1796265976476,
+      "supersededBy": "rule-self-mx6ydwdd-4",
+      "supersededAt": 1796265979681
+    },
+    {
+      "id": "rule-self-mx6ydtx5-2",
+      "layer": "self",
+      "scope": "工程纪律",
+      "rule": "沙箱里 PowerShell 不能捕获原生命令输出，别用管道；改用 --output 或写文件再读",
+      "evidence": [
+        "12-02 git ls-files 假零"
+      ],
+      "confidence": "draft",
+      "createdAt": 1796265976505,
+      "supersededBy": "rule-self-mx6ydwdd-4",
+      "supersededAt": 1796265979681
+    },
+    {
+      "id": "rule-self-mx6ydty5-3",
+      "layer": "self",
+      "scope": "工程纪律",
+      "rule": "验收必须贴原文：退出码不算通过，要看返回值/哈希/字节数",
+      "evidence": [
+        "12-02 pnpm list sqlite 失败仍写全绿"
+      ],
+      "confidence": "draft",
+      "createdAt": 1796265976541,
+      "supersededBy": "rule-self-mx6ydwdd-4",
+      "supersededAt": 1796265979681
+    },
+    {
+      "id": "rule-self-mx6ydwdd-4",
+      "layer": "self",
+      "scope": "工程纪律",
+      "rule": "凡是「跑一下才知道」的事，先在重启前离线验证；验收只认返回值原文（哈希/字节/JSON），退出码与自我感觉都不算",
+      "evidence": [
+        "supersedes:rule-self-mx6ydtwc-1",
+        "supersedes:rule-self-mx6ydtx5-2",
+        "supersedes:rule-self-mx6ydty5-3"
+      ],
+      "confidence": "draft",
+      "createdAt": 1796265979681,
+      "note": "三条都是同一条根：把'看起来对'当成'验过'"
+    }
+  ]
+}
