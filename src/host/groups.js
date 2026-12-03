@@ -194,14 +194,27 @@ export class GroupService {
     }
 
     const memberNames = group.members.map(id => this.bots.find(id)?.name).filter(Boolean)
-    const decision = routeDecision({ text, members: memberNames, fromBotName: fromBot?.name })
+    // call / result：收件人只认显式 to，不解析正文 @。
+    const explicitTargets = () => (Array.isArray(input.to) ? input.to : [])
+      .map(String).filter(name => memberNames.includes(name))
+    let decision
+    if (input.kind === 'call' || input.kind === 'result') {
+      const targets = explicitTargets()
+      if (targets.length === 0) throw new Error(`${input.kind} 必须指定 to（群内成员：${memberNames.join('、')}）`)
+      decision = { targets, reason: input.kind }
+    } else {
+      decision = routeDecision({ text, members: memberNames, fromBotName: fromBot?.name })
+    }
 
     // 「@ 错了名字」不能静默兜底成别人：宁可只记录、不投递，也不把消息送错人。
     const tokens = mentionTokens(text)
     const knownTokens = tokens.filter(token => memberNames.includes(token))
-    const misrouted = decision.reason !== 'mention' && tokens.length > 0
-      ? (knownTokens.length === 0 ? 'unmatched-mention' : 'self-mention')
-      : undefined
+    // call/result 的收件人只认 to；正文 @ 不参与路由，也就没有「@ 错人」可言。
+    const misrouted = (input.kind === 'call' || input.kind === 'result')
+      ? undefined
+      : (decision.reason !== 'mention' && tokens.length > 0
+        ? (knownTokens.length === 0 ? 'unmatched-mention' : 'self-mention')
+        : undefined)
 
     const message = {
       id: `msg-${randomUUID().slice(0, 10)}`,
@@ -213,6 +226,8 @@ export class GroupService {
       hops: fromBot === undefined ? 0 : 1,
       traceId: `trace-${randomUUID().slice(0, 8)}`,
       ...input.priority === undefined ? {} : { priority: input.priority },
+      ...input.kind === undefined ? {} : { kind: String(input.kind) },
+      ...input.callId === undefined ? {} : { callId: String(input.callId) },
       createdAt: Date.now(),
     }
 
