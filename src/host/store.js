@@ -9,6 +9,7 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { HomeLock } from './home-lock.js'
 
 const VERSION = 1
 
@@ -27,6 +28,10 @@ export class BotStore {
   constructor(dshHome, hiveHome = join(dshHome, 'hivebot')) {
     this.file = join(hiveHome, 'bots.json')
     this.workspace = join(hiveHome, 'workspace')
+    // 写者租约：抢到才写，抢不到整进程只读（fail-closed）。
+    this.lock = new HomeLock(hiveHome)
+    this.readOnly = false
+    this.lastWriteBlocked = undefined
     this.timer = undefined
     this.pending = undefined
   }
@@ -35,6 +40,8 @@ export class BotStore {
   load() {
     mkdirSync(dirname(this.file), { recursive: true })
     mkdirSync(this.workspace, { recursive: true })
+    // 先抢租约再读：读端也要知道自己是不是唯一的写者。
+    this.readOnly = !this.lock.acquire()
     this.state = this.state ?? undefined
     this.lastLoad = { broken: false, invalid: false }
     let state = emptyState()
@@ -65,6 +72,7 @@ export class BotStore {
    * @param {{version:number, bots:object[]}} state
    */
   save(state) {
+    if (this.readOnly) { this.lastWriteBlocked = this.lock.reason; return }
     this.pending = state
     if (this.timer !== undefined) return
     this.timer = setTimeout(() => {
@@ -79,6 +87,7 @@ export class BotStore {
 
   /** 立刻落盘（关闭前用）。 */
   flush() {
+    if (this.readOnly) { this.lastWriteBlocked = this.lock.reason; return }
     if (this.timer !== undefined) { clearTimeout(this.timer); this.timer = undefined }
     const snapshot = this.pending
     this.pending = undefined

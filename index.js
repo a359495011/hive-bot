@@ -605,6 +605,14 @@ export function apply(ctx, config = {}) {
                 const remote = req.socket?.remoteAddress ?? ''
                 const loopback = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1'
                 if (!loopback) return panelReply(res, 403, { ok: false, code: ErrorCode.PANEL_FORBIDDEN, message: '面板只允许本机访问', hint: '' })
+                // 写者租约：没抢到锁的宿主只读，任何写动作都不放行（fail-closed）。
+                if (store.readOnly) {
+                  return panelReply(res, 409, {
+                    ok: false, code: 'READ_ONLY',
+                    message: store.lock.reason || '本宿主只读',
+                    hint: '关掉另一个宿主，或等它退出约 60 秒后再试',
+                  })
+                }
                 // V2 本地市场安装口：只回环；不带面板 token，供 Web UI 直接点安装。
                 if (url.pathname === '/hive/market/install') {
                   const body = await readJsonBody(req)
@@ -770,6 +778,8 @@ export function apply(ctx, config = {}) {
   ctx.effect(() => () => {
     workflows.dispose()
     queue.dispose()
+    try { store.flush() } catch { /* 落盘失败不阻断退出 */ }
+    try { store.lock.release() } catch { /* 锁删不掉不影响退出 */ }
     return bots.dispose()
   })
 
