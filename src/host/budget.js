@@ -31,3 +31,43 @@ export function availableBytes({ windowBytes, nativeBytes = 0, currentTurnBytes 
 export function byteLength(text) {
   return Buffer.byteLength(String(text ?? ''), 'utf8')
 }
+
+/**
+ * 确定性裁剪：按 UTF-8 字节累加，超了就停；按码点切，不切半个字。
+ * tailBytes > 0 时保留末尾对应字节，中间用省略号连接。
+ * 返回 { text, bytes, truncated }。
+ */
+export function trimToBytes(text, limit, { tailBytes = 0 } = {}) {
+  const source = String(text ?? '')
+  const total = byteLength(source)
+  if (total <= limit) return { text: source, bytes: total, truncated: false }
+
+  const tailBudget = Math.min(Math.max(0, Math.floor(tailBytes)), Math.floor(limit / 2))
+  // 省略号本身也占字节，必须从预算里扣掉，否则结果会超限。
+  const ellipsisBytes = tailBudget > 0 ? byteLength('…') : 0
+  const headBudget = Math.max(0, limit - tailBudget - ellipsisBytes)
+
+  const chars = [...source]
+  let head = ''
+  let used = 0
+  for (const ch of chars) {
+    const size = byteLength(ch)
+    if (used + size > headBudget) break
+    head += ch
+    used += size
+  }
+
+  let tail = ''
+  let tailUsed = 0
+  if (tailBudget > 0) {
+    for (let i = chars.length - 1; i >= 0; i -= 1) {
+      const size = byteLength(chars[i])
+      if (tailUsed + size > tailBudget) break
+      tail = chars[i] + tail
+      tailUsed += size
+    }
+  }
+
+  const out = tail === '' ? head : `${head}…${tail}`
+  return { text: out, bytes: byteLength(out), truncated: true }
+}
