@@ -36,7 +36,9 @@
   },
   "files": [
     "index.js",
+    "client.js",
     "ui.html",
+    "assets",
     "src",
     "skills",
     "delivery",
