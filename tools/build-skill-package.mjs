@@ -39,32 +39,47 @@ cpSync(join(root, 'skills', 'hive-bot', 'SKILL.md'), join(stage, 'SKILL.md'))
 
 // —— 安装脚本（Windows）——
 writeFileSync(join(stage, 'install.ps1'), `# 工蜂 Skill 安装检查（DSH 之上，不独立运行）
-# 用法: powershell -ExecutionPolicy Bypass -File install.ps1 [-Install]
-param([switch]$Install)
+# 用法: powershell -ExecutionPolicy Bypass -File install.ps1 [-Install] [-Profile <名字>]
+param([switch]$Install, [string]$Profile = '')
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 "包目录: $here"
 
-# 1) 找 DSH
-$dshCandidates = @(
-  (Join-Path $env:LOCALAPPDATA 'Programs\\DeepSeek Harness\\DeepSeek Harness.exe'),
-  'D:\\deepseek\\DeepSeek Harness.exe'
-)
-$dsh = $dshCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+# 1) 找 DSH（先看 PATH，再看常见安装位）
+$dsh = $null
+$onPath = Get-Command dsh -ErrorAction SilentlyContinue
+if ($onPath) { $dsh = $onPath.Source }
+if (-not $dsh) {
+  $dshCandidates = @(
+    (Join-Path $env:LOCALAPPDATA 'Programs\\DeepSeek Harness\\DeepSeek Harness.exe'),
+    'D:\\deepseek\\DeepSeek Harness.exe'
+  )
+  $dsh = $dshCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+}
 if (-not $dsh) {
   "❌ 没找到 DeepSeek Harness。工蜂是 DSH 插件，必须先装 DSH：https://deepseek.com/harness/"
   exit 2
 }
 "✅ DSH: $dsh"
 
-# 2) 找 profile
+# 2) 找 profile（不写死 desktop：优先 -Profile，其次 desktop，其次唯一存在的 profile）
 $home_ = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE '.dsh' }
-$profileDir = Join-Path $home_ 'profiles\\desktop'
-if (-not (Test-Path -LiteralPath $profileDir)) {
-  "❌ 没找到 desktop profile: $profileDir（先启动一次 DSH 让它生成）"
+$profilesRoot = Join-Path $home_ 'profiles'
+if (-not (Test-Path -LiteralPath $profilesRoot)) {
+  "❌ 没找到 profiles 目录: $profilesRoot（先启动一次 DSH 让它生成）"
   exit 3
 }
-"✅ profile: $profileDir"
+$available = @(Get-ChildItem -LiteralPath $profilesRoot -Directory | Select-Object -ExpandProperty Name)
+$chosen = ''
+if ($Profile -ne '') { $chosen = $Profile }
+elseif ($available -contains 'desktop') { $chosen = 'desktop' }
+elseif ($available.Count -eq 1) { $chosen = $available[0] }
+if ($chosen -eq '' -or -not ($available -contains $chosen)) {
+  "❌ 选不出 profile。可用：$($available -join ', ')；请用 -Profile <名字> 指定"
+  exit 3
+}
+$profileDir = Join-Path $profilesRoot $chosen
+"✅ profile: $chosen（$profileDir）"
 
 if (-not $Install) {
   ""
@@ -79,7 +94,7 @@ if (-not $Install) {
 # 3) 安装 = 把本目录作为本地包加进 profile
 Push-Location $profileDir
 try {
-  & dsh plugin --profile desktop add "$here"
+  & dsh plugin --profile $chosen add "file:$here"
   if ($LASTEXITCODE -ne 0) { "❌ 安装失败（exit=$LASTEXITCODE），把上面的输出原文贴出来" ; exit 4 }
 } finally { Pop-Location }
 "✅ 已加入 profile，请重启 DSH，然后调用 hive_hello 验证"
@@ -92,14 +107,33 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 echo "包目录: $here"
 home_dir="\${DSH_HOME:-$HOME/.dsh}"
-profile="\$home_dir/profiles/desktop"
-if [ ! -d "\$profile" ]; then
-  echo "❌ 没找到 desktop profile: \$profile（先启动一次 DSH）"
+profiles_root="\$home_dir/profiles"
+if [ ! -d "\$profiles_root" ]; then
+  echo "❌ 没找到 profiles 目录: \$profiles_root（先启动一次 DSH）"
   exit 3
 fi
-echo "✅ profile: \$profile"
+# 不写死 desktop：优先 \$1 之外的 --profile 参数 > desktop > 唯一存在的
+chosen=""
+for arg in "\$@"; do
+  case "\$arg" in
+    --profile=*) chosen="\${arg#--profile=}" ;;
+  esac
+done
+if [ -z "\$chosen" ]; then
+  if [ -d "\$profiles_root/desktop" ]; then chosen="desktop"
+  else
+    count=$(ls -1 "\$profiles_root" | wc -l | tr -d ' ')
+    if [ "\$count" = "1" ]; then chosen=$(ls -1 "\$profiles_root"); fi
+  fi
+fi
+if [ -z "\$chosen" ] || [ ! -d "\$profiles_root/\$chosen" ]; then
+  echo "❌ 选不出 profile。可用：\$(ls -1 "\$profiles_root" | tr '\\n' ' ')；请用 --profile=<名字> 指定"
+  exit 3
+fi
+profile="\$profiles_root/\$chosen"
+echo "✅ profile: \$chosen（\$profile）"
 if [ "\$1" = "--install" ]; then
-  ( cd "\$profile" && dsh plugin --profile desktop add "\$here" )
+  ( cd "\$profile" && dsh plugin --profile "\$chosen" add "file:\$here" )
   echo "✅ 已加入 profile，请重启 DSH，然后调用 hive_hello 验证"
 else
   echo "检查模式。加 --install 真正安装，或在 DSH 界面里粘贴本目录。"
