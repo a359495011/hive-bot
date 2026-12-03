@@ -54,7 +54,7 @@ export const Config = z.object({
   offlineFallback: z.boolean().default(true).description('模型不可用时用本地 FAQ 兜底作答（断网不装死）'),
   offlineFaqPath: z.string().description('本地 FAQ 文件路径（JSON 数组 [{q,a}]）；留空则只用知识库规则'),
   dataDir: z.string().description('Hive 数据目录；留空则用 DSH_HOME/hivebot。纯净底座建议单独目录。'),
-  mode: z.string().default('auto').description('运行形态：queen（蜂后）/ base（开源工蜂）/ auto（按是否带 packs 推断）。'),
+  mode: z.string().default('auto').description('运行形态：queen（主脑）/ base（工蜂）/ auto（按是否带 packs 推断）。'),
 })
 
 /** 文本型工具结果的统一投影。 */
@@ -610,7 +610,7 @@ export function apply(ctx, config = {}) {
 4. 回复简洁，先给下一步，不写长篇。
 5. 涉及对外发布、花钱、动账号，提醒主人审批。`
 
-  const QUEEN_PROMPT = `你是合衍智能的「合衍主脑」，蜂后调度中枢。
+  const QUEEN_PROMPT = `你是合衍智能的「合衍主脑」，调度中枢。
 当前团队、群、队列和工作流状态由系统提供；你负责接指令、拆任务、匹配岗位、初审风险、汇总给主公。
 
 职责：
