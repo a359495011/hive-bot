@@ -28,6 +28,7 @@ import { compareVersion as compareVersionShared, normalizePack, validatePackForI
 import { AuditLog } from './src/host/audit.js'
 import { MemoryStore } from './src/host/memory.js'
 import { LedgerStore } from './src/host/ledger.js'
+import { SecretStore } from './src/host/secrets.js'
 import { createToolGate } from './src/host/tool-gate.js'
 import { ErrorCode } from './src/host/errors.js'
 
@@ -76,6 +77,10 @@ export function apply(ctx, config = {}) {
   const store = new BotStore(dshHome, hiveHome)
   // 审计是证据：拦截、暂停、面板动作都落盘，客户能直接把文件回传。
   const audit = new AuditLog(hiveHome)
+  // 密钥：值不进 bots.json；审计与 HTTP 回包统一脱敏。
+  const secrets = new SecretStore(hiveHome).load()
+  const auditWrite = audit.write.bind(audit)
+  audit.write = entry => auditWrite(secrets.redactDeep(entry))
   // 长期记忆：Bot 自己的 + 团队共享的，纯 Markdown，落 <hiveHome>/memory。
   const memory = new MemoryStore(join(hiveHome, 'memory'))
   // 账本：默认开启双写；HIVE_LEDGER=0 关闭（回滚开关）。
@@ -338,7 +343,7 @@ export function apply(ctx, config = {}) {
   })()
 
   const panelReply = (res, status, payload) => {
-    const body = JSON.stringify(payload)
+    const body = JSON.stringify(secrets.redactDeep(payload))
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
     res.end(body)
   }
