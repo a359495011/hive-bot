@@ -259,7 +259,9 @@ export function apply(ctx, config = {}) {
       bot.contextStats = stats
       // steward-lite：过线且无结构化信号时生成 checkpoint（默认关闭，开关 HIVE_STEWARD=1）。
       const threshold = Number(process.env.HIVE_CHECKPOINT_CHARS ?? 60000)
-      if (process.env.HIVE_STEWARD === '1' && bot.checkpointing !== true && stats.chars >= threshold) {
+      // 结构化信号：还有待投任务 = 活没干完，不压。
+      const hasBacklog = queue.state().queue.some(task => task.botId === bot.id && task.state === 'queued')
+      if (process.env.HIVE_STEWARD === '1' && bot.checkpointing !== true && !hasBacklog && stats.chars >= threshold) {
         bot.checkpointing = true
         const prompt = '【系统请求，不是用户消息】请把上面的对话压缩成一段 checkpoint：'
           + '1) 用户与别的 Bot 说过的话会逐字保留，不要复制；'
