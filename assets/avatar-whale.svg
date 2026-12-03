@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="w" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7FCBF5"/>
+      <stop offset="1" stop-color="#3A9BD9"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="#E8F5FC"/>
+  <!-- 水柱 -->
+  <path d="M124 62c-2-12 2-20 8-26 2 10 0 18-4 26z" fill="#7FCBF5"/>
+  <circle cx="118" cy="54" r="4" fill="#7FCBF5"/>
+  <circle cx="132" cy="46" r="3" fill="#7FCBF5"/>
+  <!-- 圆头身体 -->
+  <ellipse cx="124" cy="140" rx="74" ry="62" fill="url(#w)"/>
+  <!-- 肚子 -->
+  <ellipse cx="124" cy="166" rx="54" ry="32" fill="#D9F0FC" opacity="0.9"/>
+  <!-- 尾鳍 -->
+  <path d="M196 150c16 4 26 12 30 22-14 2-26-2-36-12z" fill="#3A9BD9"/>
+  <!-- 侧鳍 -->
+  <path d="M74 158c-14 6-24 16-26 28 14-2 24-8 32-18z" fill="#3A9BD9"/>
+  <path d="M174 158c14 6 24 16 26 28-14-2-24-8-32-18z" fill="#3A9BD9"/>
+  <!-- 眼睛 -->
+  <circle cx="102" cy="128" r="9" fill="#0E2A3A"/>
+  <circle cx="146" cy="128" r="9" fill="#0E2A3A"/>
+  <circle cx="105" cy="124" r="3" fill="#fff"/>
+  <circle cx="149" cy="124" r="3" fill="#fff"/>
+  <!-- 嘴 -->
+  <path d="M112 152c6 6 18 6 24 0" fill="none" stroke="#0E2A3A" stroke-width="5" stroke-linecap="round"/>
+  <!-- 腮红 -->
+  <circle cx="86" cy="148" r="7" fill="#FF9DB0" opacity="0.55"/>
+  <circle cx="162" cy="148" r="7" fill="#FF9DB0" opacity="0.55"/>
+</svg>

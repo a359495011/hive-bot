@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="s" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8FD3F2"/>
+      <stop offset="1" stop-color="#3E9AD6"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="#E9F6FD"/>
+  <!-- 方头 -->
+  <rect x="62" y="80" width="132" height="104" rx="26" fill="url(#s)"/>
+  <!-- 背鳍 -->
+  <path d="M116 82c6-18 18-26 30-26-4 12-4 20 0 26z" fill="#3E9AD6"/>
+  <!-- 尾 -->
+  <path d="M196 120c18-8 30-8 38 0-10 8-22 12-38 12z" fill="#3E9AD6"/>
+  <!-- 侧鳍 -->
+  <path d="M70 172c-10 8-16 18-16 28 10-4 18-10 24-20z" fill="#3E9AD6"/>
+  <!-- 眼 -->
+  <rect x="94" y="116" width="14" height="20" rx="7" fill="#0E2A3A"/>
+  <rect x="148" y="116" width="14" height="20" rx="7" fill="#0E2A3A"/>
+  <rect x="97" y="120" width="4" height="6" rx="2" fill="#fff"/>
+  <rect x="151" y="120" width="4" height="6" rx="2" fill="#fff"/>
+  <!-- 嘴：一条直线，呆 -->
+  <path d="M112 154h32" stroke="#0E2A3A" stroke-width="5" stroke-linecap="round"/>
+  <!-- 腮红 -->
+  <circle cx="84" cy="146" r="6" fill="#FF9DB0" opacity="0.5"/>
+  <circle cx="172" cy="146" r="6" fill="#FF9DB0" opacity="0.5"/>
+</svg>
