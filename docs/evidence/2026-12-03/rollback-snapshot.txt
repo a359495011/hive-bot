@@ -1,0 +1,4 @@
+✅ 快照完成：D:\deepseekH\_clean_test\backup-good
+   profile=hiveclean  hadPlugin=True  withData=False
+   回滚命令：powershell -ExecutionPolicy Bypass -File delivery\回滚.ps1 -Profile hiveclean -Backup "D:\deepseekH\_clean_test\b
+ackup-good"

@@ -1,0 +1,32 @@
+[
+  {
+    "bot": "小红书选品",
+    "session": "session-25eb0eea-b501-4ed8-8359-452d844ad3c7",
+    "configuredModel": "deepseek-flash",
+    "lastUsedModel": "deepseek-flash",
+    "provider": "deepseek-official",
+    "inputTokens": 6896,
+    "outputTokens": 1087,
+    "cacheRead": 7040
+  },
+  {
+    "bot": "小红书文案",
+    "session": "session-9bfb7a54-aa34-4e6e-8a0d-1a68036df072",
+    "configuredModel": "deepseek-v4-pro",
+    "lastUsedModel": "deepseek-v4-pro",
+    "provider": "deepseek-official",
+    "inputTokens": 7002,
+    "outputTokens": 773,
+    "cacheRead": 0
+  },
+  {
+    "bot": "小红书质检",
+    "session": "session-b81a81ce-8240-473c-9cdc-8f336ec34aa9",
+    "configuredModel": "deepseek-flash",
+    "lastUsedModel": "deepseek-flash",
+    "provider": "deepseek-official",
+    "inputTokens": 6767,
+    "outputTokens": 193,
+    "cacheRead": 0
+  }
+]

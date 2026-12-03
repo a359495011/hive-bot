@@ -19,6 +19,9 @@
       "botCount": 3,
       "groupCount": 2,
       "workflowCount": 2,
+      "botNames": ["商务", "客服", "客服质检"],
+      "groupNames": ["商务线", "客服线"],
+      "workflowNames": ["达人触达", "客服转人工"],
       "status": "验过可用"
     }
   ]

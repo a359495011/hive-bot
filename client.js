@@ -4,126 +4,342 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
 
-    const REFRESH_MS = 5000
+    const CSS = `
+      .hy-root { display:flex; flex-direction:column; height:100%; min-height:0; box-sizing:border-box;
+        background: radial-gradient(1200px 600px at 50% -10%, #fff7ec 0%, #f6f7f9 55%, #f3f4f6 100%);
+        color: var(--dsw-alias-text-primary,#1f2329); font-family:inherit; }
+      .hy-root * { box-sizing:border-box; }
+      .hy-top { display:flex; align-items:center; justify-content:space-between; padding:16px 24px 10px; }
+      .hy-brand { display:flex; align-items:center; gap:11px; }
+      .hy-logo { width:38px; height:38px; border-radius:11px; display:flex; align-items:center; justify-content:center;
+        background:linear-gradient(135deg,#ffb84d,#ff8a00); color:#fff; font-size:20px; box-shadow:0 6px 16px rgba(255,138,0,.22); }
+      .hy-brand h1 { margin:0; font-size:16px; font-weight:700; letter-spacing:.2px; }
+      .hy-brand p { margin:3px 0 0; font-size:11px; color:var(--dsw-alias-text-secondary,#6b7280); }
+      .hy-status { font-size:11px; color:var(--dsw-alias-text-secondary,#6b7280); display:flex; align-items:center; gap:6px; }
+      .hy-dot { width:7px; height:7px; border-radius:50%; background:#22c55e; }
+      .hy-main { flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; padding:8px 20px 8px; }
+      .hy-card { width:min(820px,100%); flex:1; min-height:0; display:flex; flex-direction:column;
+        background:rgba(255,255,255,.94); border:1px solid var(--dsw-alias-border-primary,#e8eaee);
+        border-radius:18px; box-shadow:0 18px 50px rgba(31,35,41,.08); overflow:hidden; }
+      .hy-card-head { display:flex; align-items:center; gap:12px; padding:14px 18px; border-bottom:1px solid #f0f1f3; }
+      .hy-avatar { width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+        background:linear-gradient(135deg,#fff1d9,#ffd9a3); font-size:18px; }
+      .hy-card-head h2 { margin:0; font-size:14px; font-weight:700; }
+      .hy-card-head p { margin:3px 0 0; font-size:11px; color:var(--dsw-alias-text-secondary,#6b7280); }
+      .hy-chat { flex:1; min-height:0; overflow:auto; padding:16px 18px; display:flex; flex-direction:column; gap:11px; }
+      .hy-msg { max-width:86%; font-size:13px; line-height:1.65; white-space:pre-wrap; word-break:break-word; }
+      .hy-msg.bot { align-self:flex-start; background:#f5f6f8; color:#1f2329; border-radius:12px 12px 12px 4px; padding:10px 13px; }
+      .hy-msg.user { align-self:flex-end; background:#ff8a00; color:#fff; border-radius:12px 12px 4px 12px; padding:10px 13px; }
+      .hy-msg.thinking { align-self:flex-start; color:#6b7280; font-size:12px; padding:6px 4px; }
+      .hy-welcome { text-align:center; padding:22px 14px 8px; }
+      .hy-welcome .big { width:50px; height:50px; margin:0 auto 11px; border-radius:15px; display:flex; align-items:center; justify-content:center;
+        background:linear-gradient(135deg,#ffb84d,#ff8a00); color:#fff; font-size:25px; box-shadow:0 10px 24px rgba(255,138,0,.25); }
+      .hy-welcome h2 { margin:0 0 6px; font-size:17px; }
+      .hy-welcome p { margin:0 auto; max-width:520px; font-size:12px; line-height:1.7; color:var(--dsw-alias-text-secondary,#6b7280); }
+      .hy-chips { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:14px; }
+      .hy-chip { border:1px solid #ffd9a3; background:#fff8ee; color:#b45309; font-size:12px; padding:7px 11px; border-radius:999px; cursor:pointer; }
+      .hy-chip:hover { background:#fff1d9; }
+      .hy-input { border-top:1px solid #f0f1f3; padding:11px 14px; display:flex; gap:9px; align-items:flex-end; background:#fff; }
+      .hy-input textarea { flex:1; min-height:40px; max-height:110px; resize:none; border:1px solid #e3e6ea; border-radius:11px;
+        padding:9px 11px; font-size:13px; font-family:inherit; outline:none; line-height:1.5; color:inherit; background:#fff; }
+      .hy-input textarea:focus { border-color:#ff9a2e; box-shadow:0 0 0 3px rgba(255,154,46,.13); }
+      .hy-send { height:40px; padding:0 17px; border:0; border-radius:11px; background:linear-gradient(135deg,#ffb84d,#ff8a00);
+        color:#fff; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; }
+      .hy-send:disabled { background:#e5e7eb; color:#9ca3af; cursor:not-allowed; }
+      .hy-foot { display:flex; justify-content:center; gap:16px; padding:8px 0 12px; font-size:11px; color:#9ca3af; }
+      .hy-error { margin:0 18px 9px; padding:8px 12px; border-radius:9px; background:rgba(192,80,77,.08); color:#b91c1c; font-size:12px; }
+      .hq-stats { display:flex; gap:8px; padding:2px 24px 10px; flex-wrap:wrap; }
+      .hq-stat { background:#fff; border:1px solid #e8eaee; border-radius:11px; padding:8px 14px; min-width:92px; }
+      .hq-stat b { display:block; font-size:17px; line-height:1.1; }
+      .hq-stat span { font-size:10px; color:#6b7280; }
+      .hq-body { flex:1; min-height:0; display:grid; grid-template-columns:230px minmax(380px,1fr) 270px; gap:11px; padding:0 20px 14px; }
+      .hq-panel { background:#fff; border:1px solid #e8eaee; border-radius:14px; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+      .hq-panel-head { padding:10px 13px; border-bottom:1px solid #f0f1f3; font-size:12px; font-weight:700; display:flex; justify-content:space-between; }
+      .hq-panel-head span { font-weight:400; color:#9ca3af; }
+      .hq-list { overflow:auto; padding:6px 8px; }
+      .hq-row { display:flex; align-items:center; gap:7px; padding:5px 5px; border-radius:7px; font-size:12px; }
+      .hq-row:hover { background:#f7f8fa; }
+      .hq-row .n { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .hq-row .s { font-size:10px; color:#9ca3af; }
+      .hq-sdot { width:6px; height:6px; border-radius:50%; background:#9ca3af; flex:0 0 6px; }
+      .hq-sdot.run { background:#22c55e; }
+      .hq-sdot.cold { background:#c9a227; }
+      .hq-sdot.offline { background:#c0504d; }
+      .hq-group { display:flex; justify-content:space-between; padding:5px 7px; font-size:12px; color:#4b5563; }
+      .hq-chatwrap { min-height:0; display:flex; }
+      .hq-chatwrap .hy-card { width:100%; box-shadow:none; border-radius:14px; }
+      .hq-sched { padding:8px 10px; overflow:auto; }
+      .hq-qrow { display:flex; justify-content:space-between; font-size:12px; padding:5px 4px; border-bottom:1px dashed #f0f1f3; }
+      .hq-qrow b { font-weight:600; }
+      .hq-qrow.bad b { color:#b91c1c; }
+      .hq-flow { padding:7px 5px; border-bottom:1px dashed #f0f1f3; font-size:11px; }
+      .hq-flow .t { display:flex; justify-content:space-between; gap:6px; }
+      .hq-flow .t b { font-size:11px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .hq-flow .m { color:#9ca3af; margin-top:3px; }
+      .hq-alert { margin:8px 10px; padding:8px 10px; border-radius:8px; background:rgba(192,80,77,.08); color:#b91c1c; font-size:11px; }
+      @media (max-width:1100px) { .hq-body { grid-template-columns:200px minmax(320px,1fr); } .hq-panel.sched { display:none; } }
+      @media (max-width:820px) { .hq-body { grid-template-columns:1fr; } .hq-panel.team { display:none; } .hq-stats { padding:2px 14px 8px; } }
+      @media (max-width:640px) { .hy-top { padding:12px 14px 8px; } .hy-main { padding:6px 10px; } .hy-chat { padding:12px; } .hy-input { padding:9px; } }
+    `
 
-    const dot = status => {
-      const color = status === 'running' ? '#3ddc84'
-        : status === 'idle' ? '#8a8f98'
-          : status === 'offline' ? '#c0504d'
-            : '#5a5f66'
-      return h('span', {
-        style: {
-          display: 'inline-block', width: 8, height: 8, borderRadius: '50%',
-          background: color, marginRight: 8,
-        },
+    const BASE_QUICK = [
+      { key: 'team', label: '帮我搭一个团队', text: '帮我搭一个团队。先问我：要做什么业务、需要哪些岗位、每个岗位的输入输出是什么。' },
+      { key: 'task', label: '帮我拆一个任务', text: '帮我拆一个任务。先问我目标和截止时间，再给我节点、依赖和需要审批的地方。' },
+      { key: 'state', label: '底座里现在有什么', text: '现在底座里有什么？只根据当前状态回答，不要编造业务包或客户数据。' },
+    ]
+
+    const QUEEN_QUICK = [
+      { key: 'state', label: '汇报团队状态', text: '汇报当前团队、群、队列和最近工作流状态；只依据工具读到的真实数据。' },
+      { key: 'plan', label: '拆一个获客任务', text: '帮我拆一个获客任务，给我节点、依赖、负责岗位和需要我审批的地方。' },
+      { key: 'risk', label: '初审最近一单', text: '看一下最近一单工作流，指出 2 个风险点和下一步建议。' },
+    ]
+
+    async function postChat(text) {
+      const res = await fetch('/hive/shell/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text }),
       })
+      const json = await res.json()
+      if (json.ok !== true) throw new Error(json.message || '主脑没有返回')
+      return json
     }
 
-    const row = (label, value, tone) => h('div', {
-      key: label,
-      style: {
-        flex: '1 1 30%', minWidth: 72, padding: '6px 8px', borderRadius: 6,
-        background: 'rgba(127,127,127,0.1)', textAlign: 'center',
-      },
-    }, [
-      h('div', { key: 'v', style: { fontSize: 16, fontWeight: 700, color: tone } }, String(value)),
-      h('div', { key: 'l', style: { fontSize: 11, opacity: 0.7 } }, label),
-    ])
+    function ChatPanel({ title, subtitle, quick, compact }) {
+      const [messages, setMessages] = React.useState([])
+      const [text, setText] = React.useState('')
+      const [sending, setSending] = React.useState(false)
+      const [error, setError] = React.useState('')
+      const boxRef = React.useRef(null)
 
-    function HivePanel() {
-      const [data, setData] = React.useState(null)
+      React.useEffect(() => {
+        if (boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight
+      }, [messages, sending])
+
+      const send = async raw => {
+        const content = String(raw ?? text).trim()
+        if (content === '' || sending) return
+        setError('')
+        setText('')
+        setMessages(prev => [...prev, { role: 'user', text: content }])
+        setSending(true)
+        try {
+          const json = await postChat(content)
+          setMessages(prev => [...prev, { role: 'bot', text: String(json.reply || '（这一轮没有可见回复）') }])
+        } catch (err) {
+          setError(String(err && err.message ? err.message : err))
+        } finally {
+          setSending(false)
+        }
+      }
+
+      const onKeyDown = event => {
+        if (event.key === 'Enter' && !event.shiftKey) {
+          event.preventDefault()
+          void send()
+        }
+      }
+
+      return h('section', { className: 'hy-card' }, [
+        compact ? null : h('div', { key: 'head', className: 'hy-card-head' }, [
+          h('div', { key: 'avatar', className: 'hy-avatar' }, '🧠'),
+          h('div', { key: 'who' }, [
+            h('h2', { key: 'h' }, title),
+            h('p', { key: 'p' }, subtitle),
+          ]),
+        ]),
+        h('div', { key: 'chat', className: 'hy-chat', ref: boxRef }, [
+          messages.length === 0 ? h('div', { key: 'welcome', className: 'hy-welcome' }, [
+            h('div', { key: 'big', className: 'big' }, '🐝'),
+            h('h2', { key: 'h' }, '合衍主脑已就位'),
+            h('p', { key: 'p' }, subtitle),
+            quick.length === 0 ? null : h('div', { key: 'chips', className: 'hy-chips' }, quick.map(item =>
+              h('button', { key: item.key, className: 'hy-chip', type: 'button', onClick: () => void send(item.text) }, item.label))),
+          ]) : null,
+          ...messages.map((msg, index) => h('div', {
+            key: index, className: `hy-msg ${msg.role === 'user' ? 'user' : 'bot'}`,
+          }, msg.text)),
+          sending ? h('div', { key: 'thinking', className: 'hy-msg thinking' }, '合衍主脑思考中…') : null,
+        ]),
+        error !== '' ? h('div', { key: 'err', className: 'hy-error' }, error) : null,
+        h('div', { key: 'input', className: 'hy-input' }, [
+          h('textarea', {
+            key: 'ta', value: text, placeholder: '对合衍主脑说一句话…（Enter 发送，Shift+Enter 换行）',
+            onChange: event => setText(event.target.value), onKeyDown,
+          }),
+          h('button', {
+            key: 'btn', className: 'hy-send', type: 'button',
+            disabled: sending || text.trim() === '', onClick: () => void send(),
+          }, sending ? '思考中' : '发送'),
+        ]),
+      ])
+    }
+
+    function BaseShell({ state }) {
+      return h('div', { className: 'hy-root' }, [
+        h('header', { key: 'top', className: 'hy-top' }, [
+          h('div', { key: 'brand', className: 'hy-brand' }, [
+            h('div', { key: 'logo', className: 'hy-logo' }, '🐝'),
+            h('div', { key: 'txt' }, [
+              h('h1', { key: 'h' }, '合衍智能 · HiveBot 底座'),
+              h('p', { key: 'p' }, '开源工蜂版 · 没有预装业务包，没有客户数据'),
+            ]),
+          ]),
+          h('div', { key: 'status', className: 'hy-status' }, [
+            h('span', { key: 'd', className: 'hy-dot' }),
+            `底座 ${state.version} · ${state.botCount} 个 Bot`,
+          ]),
+        ]),
+        h('main', { key: 'main', className: 'hy-main' }, [
+          h(ChatPanel, {
+            key: 'chat', title: '合衍主脑', subtitle: '接指令 · 拆任务 · 组队', quick: BASE_QUICK,
+          }),
+          h('div', { key: 'foot', className: 'hy-foot' }, [
+            h('span', { key: 'a' }, '100% 合衍智能底座'),
+            h('span', { key: 'b' }, '业务包由你决定，底座不自带'),
+          ]),
+        ]),
+      ])
+    }
+
+    function QueenShell({ state }) {
+      const counts = state.counts || {}
+      const bots = Array.isArray(state.bots) ? state.bots : []
+      const groups = Array.isArray(state.groups) ? state.groups : []
+      const flows = Array.isArray(state.workflows) ? state.workflows : []
+      const alerts = Array.isArray(state.alerts) ? state.alerts : []
+
+      const stat = (label, value) => h('div', { key: label, className: 'hq-stat' }, [
+        h('b', { key: 'v' }, String(value)),
+        h('span', { key: 'l' }, label),
+      ])
+
+      return h('div', { className: 'hy-root' }, [
+        h('header', { key: 'top', className: 'hy-top' }, [
+          h('div', { key: 'brand', className: 'hy-brand' }, [
+            h('div', { key: 'logo', className: 'hy-logo' }, '🐝'),
+            h('div', { key: 'txt' }, [
+              h('h1', { key: 'h' }, '合衍智能 · 蜂后调度台'),
+              h('p', { key: 'p' }, '蜂后版 · 主脑 / 团队 / 队列 / 工作流，一处总览'),
+            ]),
+          ]),
+          h('div', { key: 'status', className: 'hy-status' }, [
+            h('span', { key: 'd', className: 'hy-dot' }),
+            `运行中 · ${state.version}`,
+          ]),
+        ]),
+        h('div', { key: 'stats', className: 'hq-stats' }, [
+          stat('Bot', state.botCount),
+          stat('群', state.groupCount),
+          stat('知识规则', state.knowledgeCount),
+          stat('已完成', counts.settled ?? 0),
+          stat('运行中', counts.inflight ?? 0),
+          stat('失败', counts.failed ?? 0),
+          stat('孤儿', counts.orphan ?? 0),
+        ]),
+        h('div', { key: 'body', className: 'hq-body' }, [
+          h('aside', { key: 'team', className: 'hq-panel team' }, [
+            h('div', { key: 'h', className: 'hq-panel-head' }, [h('b', { key: 'b' }, '团队'), h('span', { key: 's' }, `${bots.length}`)]),
+            h('div', { key: 'list', className: 'hq-list' }, bots.map(bot => h('div', { key: bot.name, className: 'hq-row' }, [
+              h('span', { key: 'd', className: `hq-sdot ${String(bot.status || '')}` }),
+              h('span', { key: 'n', className: 'n' }, bot.name),
+              h('span', { key: 's', className: 's' }, String(bot.status || '')),
+            ]))),
+            h('div', { key: 'gh', className: 'hq-panel-head' }, [h('b', { key: 'b' }, '群'), h('span', { key: 's' }, `${groups.length}`)]),
+            h('div', { key: 'groups', style: { padding: '2px 8px 8px', overflow: 'auto' } }, groups.map(group => h('div', { key: group.name, className: 'hq-group' }, [
+              h('span', { key: 'n' }, group.name),
+              h('span', { key: 'm' }, `${group.members} 人`),
+            ]))),
+          ]),
+          h('div', { key: 'chat', className: 'hq-chatwrap' }, [
+            h(ChatPanel, {
+              key: 'c', compact: true, title: '合衍主脑',
+              subtitle: `当前主脑：${state.mainBot ? state.mainBot.name : '总管'} · 接指令 / 拆任务 / 初审`,
+              quick: QUEEN_QUICK,
+            }),
+          ]),
+          h('aside', { key: 'sched', className: 'hq-panel sched' }, [
+            h('div', { key: 'h', className: 'hq-panel-head' }, [h('b', { key: 'b' }, '调度概览'), h('span', { key: 's' }, '实时')]),
+            h('div', { key: 'q', className: 'hq-sched' }, [
+              h('div', { key: 'p', className: 'hq-qrow' }, [h('span', { key: 'l' }, '待投'), h('b', { key: 'v' }, String(counts.pending ?? 0))]),
+              h('div', { key: 'i', className: 'hq-qrow' }, [h('span', { key: 'l' }, '运行中'), h('b', { key: 'v' }, String(counts.inflight ?? 0))]),
+              h('div', { key: 'f', className: `hq-qrow ${(counts.failed ?? 0) > 0 ? 'bad' : ''}` }, [h('span', { key: 'l' }, '失败'), h('b', { key: 'v' }, String(counts.failed ?? 0))]),
+              h('div', { key: 'o', className: `hq-qrow ${(counts.orphan ?? 0) > 0 ? 'bad' : ''}` }, [h('span', { key: 'l' }, '孤儿'), h('b', { key: 'v' }, String(counts.orphan ?? 0))]),
+              h('div', { key: 'd', className: 'hq-qrow' }, [h('span', { key: 'l' }, '已完成'), h('b', { key: 'v' }, String(counts.settled ?? 0))]),
+            ]),
+            h('div', { key: 'fh', className: 'hq-panel-head' }, [h('b', { key: 'b' }, '最近工作流'), h('span', { key: 's' }, `${flows.length}`)]),
+            h('div', { key: 'flows', style: { overflow: 'auto' } }, flows.map(flow => h('div', { key: flow.runId, className: 'hq-flow' }, [
+              h('div', { key: 't', className: 't' }, [h('b', { key: 'n' }, flow.name), h('span', { key: 's' }, flow.state)]),
+              h('div', { key: 'm', className: 'm' }, `${flow.nodeCount} 节点 · 失败 ${flow.failed}`),
+            ]))),
+            alerts.length > 0 ? h('div', { key: 'al', className: 'hq-alert' }, `告警 ${alerts.length} 条`) : null,
+          ]),
+        ]),
+      ])
+    }
+
+    function HiveIcon() {
+      return h('span', {
+        style: {
+          width: 22, height: 22, borderRadius: 6, display: 'inline-flex', alignItems: 'center',
+          justifyContent: 'center', background: 'linear-gradient(135deg,#ffb84d,#ff8a00)', fontSize: 13,
+        },
+      }, '🐝')
+    }
+
+    function App() {
+      const [state, setState] = React.useState(null)
       const [error, setError] = React.useState('')
 
       React.useEffect(() => {
         let alive = true
-        let timer
-
         const load = async () => {
           try {
-            const res = await fetch('/hive/status', { headers: { accept: 'application/json' } })
-            if (!res.ok) throw new Error(`HTTP ${res.status}`)
+            const res = await fetch('/hive/shell/state', { headers: { accept: 'application/json' } })
             const json = await res.json()
-            if (alive) { setData(json); setError('') }
+            if (!alive) return
+            if (json.ok !== true) throw new Error(json.message || '状态不可用')
+            setState(json)
+            setError('')
           } catch (err) {
             if (alive) setError(String(err && err.message ? err.message : err))
           }
-          if (alive) timer = setTimeout(load, REFRESH_MS)
         }
-
         load()
-        return () => { alive = false; if (timer) clearTimeout(timer) }
+        const timer = setInterval(load, 8000)
+        return () => { alive = false; clearInterval(timer) }
       }, [])
 
-      const header = h('div', {
-        key: 'h',
-        style: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 },
-      }, [
-        h('div', { key: 't', style: { fontWeight: 700, fontSize: 15 } }, 'Hive · 蜂巢'),
-        h('div', { key: 'ts', style: { fontSize: 11, opacity: 0.5 } },
-          data === null ? '加载中…' : new Date(data.ts).toLocaleTimeString('zh-CN')),
-      ])
-
       if (error !== '') {
-        return h('div', { style: { padding: 12, fontSize: 13 } }, [
-          header,
-          h('div', { style: { color: '#c0504d' } }, `状态接口不可用：${error}`),
-          h('div', { style: { opacity: 0.6, marginTop: 6, fontSize: 12 } },
-            '面板数据来自 GET /hive/status；若宿主未注册该路由，请用工具查看状态。'),
+        return h('div', { className: 'hy-root', style: { padding: 24, fontSize: 13 } }, [
+          h('div', { key: 'e', style: { color: '#b91c1c' } }, `底座状态不可用：${error}`),
         ])
       }
-
-      if (data === null) return h('div', { style: { padding: 12, fontSize: 13, opacity: 0.7 } }, '加载中…')
-
-      const counts = data.counts || {}
-      const alertBar = (data.alerts || []).length === 0 ? null : h('div', {
-        key: 'alerts',
-        style: {
-          marginBottom: 10, padding: '6px 10px', borderRadius: 6,
-          background: 'rgba(192,80,77,0.15)', color: '#e08a87', fontSize: 12,
-        },
-      }, [
-        h('div', { key: 'a', style: { fontWeight: 600, marginBottom: 4 } }, `告警 ${data.alerts.length} 条`),
-        ...(data.alerts || []).slice(-3).map((item, index) =>
-          h('div', { key: index, style: { opacity: 0.85 } }, `· ${item.kind}: ${item.detail}`)),
-      ])
-
-      const botList = (data.bots || []).map(bot => h('div', {
-        key: bot.name,
-        style: { display: 'flex', alignItems: 'center', padding: '5px 2px', fontSize: 13 },
-      }, [
-        dot(bot.status),
-        h('span', { key: 'n', style: { flex: 1 } }, bot.name),
-        h('span', { key: 'p', style: { opacity: 0.6, fontSize: 12 } },
-          `${bot.status}${bot.pending > 0 ? ` · 待投 ${bot.pending}` : ''}${bot.inflight > 0 ? ' · 运行中' : ''}`),
-      ]))
-
-      return h('div', { style: { padding: 12, fontSize: 13 } }, [
-        header,
-        alertBar,
-        h('div', {
-          key: 'sum',
-          style: { display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
-        }, [
-          row('待投', counts.pending ?? 0),
-          row('运行', counts.inflight ?? 0),
-          row('失败', counts.failed ?? 0, (counts.failed ?? 0) > 0 ? '#c0504d' : undefined),
-          row('孤儿', counts.orphan ?? 0, (counts.orphan ?? 0) > 0 ? '#c9a227' : undefined),
-          row('已完成', counts.settled ?? 0),
-          row('已丢弃', counts.discarded ?? 0),
-        ]),
-        h('div', { key: 'bl', style: { fontWeight: 600, marginBottom: 4 } }, `Bot 团队（${(data.bots || []).length}）`),
-        ...(botList.length === 0 ? [h('div', { key: 'empty', style: { opacity: 0.6 } }, '还没有 Bot，用 hive_bot_create 建一个')] : botList),
-      ])
+      if (state === null) {
+        return h('div', { className: 'hy-root', style: { padding: 24, fontSize: 13, opacity: .6 } }, '正在连接合衍主脑…')
+      }
+      return state.mode === 'queen' ? h(QueenShell, { state }) : h(BaseShell, { state })
     }
 
     return {
-      inject: ['slots'],
+      inject: ['slots', 'layout'],
       apply(ctx) {
-        ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
-          name: 'sidebar.right.pane.tab',
+        ctx.slots.inject('main', () => ctx.slots.register({
+          name: 'main',
           key: 'hive',
-          order: 120,
-        }, () => h(HivePanel, {})))
+          order: 20,
+        }, () => h(App, {})))
+
+        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist',
+          id: 'hive',
+          order: 20,
+          label: () => '合衍智能',
+        }, () => h(HiveIcon, {})))
+
+        const select = () => { try { ctx.layout.selectPanel('hive') } catch { /* 面板未就绪 */ } }
+        setTimeout(select, 500)
+        setTimeout(select, 1500)
       },
     }
   },

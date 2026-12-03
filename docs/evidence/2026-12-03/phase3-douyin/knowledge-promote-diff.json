@@ -1,0 +1,27 @@
+{
+  "ruleId": "rule-run-mx74b9g5-qgwf-1",
+  "beforeConfidence": "draft",
+  "afterConfidence": "validated",
+  "promotedAt": 1796276382229,
+  "promotedNote": "主公审批：8967 小红书文案验收通过（工作册依据完整、质检无风险），准予升为已验证规则",
+  "rule": {
+    "id": "rule-run-mx74b9g5-qgwf-1",
+    "industry": "女装",
+    "scene": "8967小红书获客",
+    "owner": "小红书文案",
+    "hookPattern": "降温场景开场 + 加绒/常规二选一 + 高腰垂感显瘦 + 包邮/运费险/7天无理由 + 3标签",
+    "provenance": {
+      "sourceRun": "run-mx74b9g5-qgwf",
+      "sourceNode": "copy",
+      "derivedFrom": [
+        "pick",
+        "copy"
+      ]
+    },
+    "confidence": "validated",
+    "result": null,
+    "createdAt": 1796275974785,
+    "promotedAt": 1796276382229,
+    "promotedNote": "主公审批：8967 小红书文案验收通过（工作册依据完整、质检无风险），准予升为已验证规则"
+  }
+}

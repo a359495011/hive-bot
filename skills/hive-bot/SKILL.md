@@ -44,6 +44,7 @@ Hive 是 DSH 上的长驻 Bot 团队：建 Bot、投消息、群聊、工作流�
 2. `hive_queue_status` → `pending/inflight` 是否有积压
 3. `hive_bot_list` → 名字与包内声明一致
 4. 若装了包：`hive_team_import`（`dryRun:true`）→ 幂等行为符合预期
+5. 0.3.0 起：`hive_audit` → 能看到拦截/配置损坏/面板动作记录；`hive_run_report` → 最近一单的复盘报告
 
 **判据**：任何一项拿不到返回值，就是没装好，不是"稍等一下"。
 
@@ -128,9 +129,22 @@ pwsh -NoProfile -File tools/check-pack.mjs <pack.json>
 
 ## 八、交付验收（给客户前）
 
+### 0.3.0 出厂三件套（随包在 `delivery\`）
+
+| 文件 | 命令 | 判据 |
+|---|---|---|
+| 自检 | `delivery\自检.ps1`（加 `-ProbeModel` 真发消息） | 全项通过、exit 0 |
+| 回滚 | `delivery\回滚.ps1 -Profile <p> -Backup <snap>`，先 `-Snapshot` | 从执行到 `hive_hello` `ok:true` ≤180 秒 |
+| 验收清单 | `delivery\客户验收清单.md` | 5 条全「是」才签收 |
+| 操作面板 | `delivery\操作面板.ps1` | 开启接单/暂停/导出/复盘四动作可用 |
+
+### 硬判据
+
 - [ ] `hive_hello` botCount 与包内一致
 - [ ] `hive_workflow_validate` 四类输入正常（合法/成环/不可解析/空）
 - [ ] 真实问答四问通过（含禁区转人工）
-- [ ] 出厂三件套：版本信息、自检输出、回滚方式
+- [ ] 越权拦截有审计：`hive_audit` 能查到 `E_TOOL_DENIED`
+- [ ] 工作流收尾有复盘报告：`hive_run_report` 能返回 markdown
+- [ ] 断网兜底：模型不可用时给固定话术，不沉默、不编
 
-详细文档见仓库 `docs/`：`换机复活手册.md`、`记忆官-SOP.md`、`证据链清单.md`。
+详细文档见仓库 `docs/`：`换机复活手册.md`、`记忆官-SOP.md`、`证据链清单.md`、`出厂-加固与交付验收-2026-12-03.md`。

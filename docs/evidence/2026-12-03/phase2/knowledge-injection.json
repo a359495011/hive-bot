@@ -1,0 +1,5 @@
+{
+  "model": "deepseek-v4-pro",
+  "containsRule": true,
+  "excerpt": "【历史规则参考】以下来自往期运行，可借鉴但不要照搬：\\n- [draft] 清凉一夏+轻盈显瘦+通勤约会场景，50字内（场景：夏季上新，负责：文案手）\"}]}],\"max_tokens\":256000,\"thinking\":{\"type\":\"enabled\"},\"output_config\":{\"effort\":\"high\"},\"system\":\"You are an AI agent powered by DeepSeek Harness.\\n\\nYou are a coding agent powered by the deepseek-v4-pro model.\\n\\n你负责写文案。只输出文案本身，不超过 80 字，不解释。\\n\\nNon-zero exits are reported as `[exit code: N]` markers; investigate failures before moving on. On Windows a killed process settles as `[exit code: 1]` without a signal marker; "
+}

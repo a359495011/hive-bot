@@ -1,0 +1,73 @@
+[
+  {
+    "runId": "run-mx73typa-s2pa",
+    "name": "阶段二-并行",
+    "state": "succeeded",
+    "startedAt": 1796275127278,
+    "nodes": [
+      {
+        "id": "copy",
+        "bot": "文案手",
+        "state": "settled",
+        "startedAt": 1796275127279,
+        "startedAtLocal": "2026-12-03 13:18:47.279",
+        "endedAt": 1796275130062,
+        "endedAtLocal": "2026-12-03 13:18:50.062",
+        "costCalls": 1,
+        "output": "清凉一夏，新款连衣裙轻盈上身，显瘦又仙气，通勤约会都吸睛。"
+      },
+      {
+        "id": "keywords",
+        "bot": "关键词手",
+        "state": "settled",
+        "startedAt": 1796275127279,
+        "startedAtLocal": "2026-12-03 13:18:47.279",
+        "endedAt": 1796275128062,
+        "endedAtLocal": "2026-12-03 13:18:48.062",
+        "costCalls": 1,
+        "output": "女装、夏季新品、轻薄透气、显瘦、关键词"
+      }
+    ]
+  },
+  {
+    "runId": "run-mx73xzlz-bfvh",
+    "name": "阶段二-并行+审批",
+    "state": "interrupted",
+    "startedAt": 1796275315079,
+    "nodes": [
+      {
+        "id": "copy",
+        "bot": "文案手",
+        "state": "settled",
+        "startedAt": 1796275315079,
+        "startedAtLocal": "2026-12-03 13:21:55.079",
+        "endedAt": 1796275317736,
+        "endedAtLocal": "2026-12-03 13:21:57.736",
+        "costCalls": 1,
+        "output": "轻纱薄裙，冰丝触感，今夏新款上身自带清凉；收腰显瘦，通勤度假都出彩。"
+      },
+      {
+        "id": "keywords",
+        "bot": "关键词手",
+        "state": "settled",
+        "startedAt": 1796275315080,
+        "startedAtLocal": "2026-12-03 13:21:55.080",
+        "endedAt": 1796275317736,
+        "endedAtLocal": "2026-12-03 13:21:57.736",
+        "costCalls": 1,
+        "output": "女装、夏季、新品、轻薄透气、显瘦"
+      },
+      {
+        "id": "approve",
+        "bot": "",
+        "state": "awaiting-approval",
+        "startedAt": null,
+        "startedAtLocal": "",
+        "endedAt": null,
+        "endedAtLocal": "",
+        "costCalls": null,
+        "output": null
+      }
+    ]
+  }
+]

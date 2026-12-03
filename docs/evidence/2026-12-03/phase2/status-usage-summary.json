@@ -1,0 +1,16 @@
+[
+  {
+    "file": "approval-flow.out.jsonl",
+    "steps": 11,
+    "input": 5955.0,
+    "output": 2490.0,
+    "total": 148093.0
+  },
+  {
+    "file": "wf-parallel.out.jsonl",
+    "steps": 15,
+    "input": 6008.0,
+    "output": 2072.0,
+    "total": 201360.0
+  }
+]

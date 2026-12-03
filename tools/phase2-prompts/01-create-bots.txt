@@ -1,0 +1,19 @@
+你是 Hive 的操作员。严格按顺序调用工具，不要解释、不要跳步。
+
+1) 调用 hive_bot_create，参数：
+   name = 文案手
+   instructions = 你负责写文案。只输出文案本身，不超过 80 字，不解释。
+   allowedTools = []
+   provider = deepseek-official
+   model = deepseek-v4-pro
+
+2) 调用 hive_bot_create，参数：
+   name = 关键词手
+   instructions = 你负责提取关键词。只输出 5 个关键词，用顿号分隔，不解释。
+   allowedTools = []
+   provider = deepseek-official
+   model = deepseek-flash
+
+3) 调用 hive_bot_list，确认上面两个人存在，并原样输出他们的 name 与 model。
+
+只输出第 3 步工具返回的 JSON，不要输出别的。

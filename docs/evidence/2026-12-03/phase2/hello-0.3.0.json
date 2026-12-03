@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "brand": "Hive",
+  "version": "0.3.0",
+  "stage": "M1",
+  "botCount": 3,
+  "home": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\hive-phase2-f20cb283b82542aca57f349ffa609ae3\\hivebot",
+  "model": "{\"provider\":\"deepseek-official\",\"model\":\"deepseek-flash\"}"
+}

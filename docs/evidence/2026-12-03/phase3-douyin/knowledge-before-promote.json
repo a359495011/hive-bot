@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "count": 7,
+  "rules": [
+    {
+      "id": "rule-run-mx5jg80p-5gwp-1",
+      "industry": "女装",
+      "scene": "夏季上新",
+      "owner": "卖点炼金师",
+      "hookPattern": "痛点反问+数字对比",
+      "provenance": {
+        "sourceRun": "run-mx5jg80p-5gwp",
+        "sourceNode": "alchemy",
+        "derivedFrom": [
+          "radar",
+          "sniper"
+        ]
+      },
+      "confidence": "validated",
+      "result": null,
+      "createdAt": 1796186405357,
+      "promotedAt": 1796192897946,
+      "promotedNote": "验证编制包：把这条女装规则晋升为 validated"
+    },
+    {
+      "id": "rule-run-mx5jg80p-5gwp-2",
+      "industry": "餐饮",
+      "scene": "夏季上新",
+      "owner": "卖点炼金师",
+      "hookPattern": "痛点反问+数字对比",
+      "provenance": {
+        "sourceRun": "run-mx5jg80p-5gwp",
+        "sourceNode": "alchemy",
+        "derivedFrom": []
+      },
+      "confidence": "draft",
+      "result": null,
+      "createdAt": 1796186411726
+    },
+    {
+      "id": "rule-broken-sample-1",
+      "industry": "女装",
+      "scene": "坏样本",
+      "owner": "测试",
+      "hookPattern": "x",
+      "provenance": {
+        "sourceRun": "run-mx5jg80p-5gwp"
+      },
+      "confidence": "draft",
+      "result": null,
+      "createdAt": 1796186428274,
+      "supersededBy": "manual-cleanup-20261203",
+      "supersededAt": 1796266791897,
+      "retireReason": "测试残留清场（并发/坏样本），人工确认废弃"
+    },
+    {
+      "id": "rule-run-mx5jg80p-5gwp-4",
+      "industry": "女装",
+      "scene": "并发验证",
+      "owner": "卖点炼金师",
+      "hookPattern": "并发测试A",
+      "provenance": {
+        "sourceRun": "run-mx5jg80p-5gwp",
+        "sourceNode": "alchemy",
+        "derivedFrom": []
+      },
+      "confidence": "draft",
+      "result": null,
+      "createdAt": 1796191168685,
+      "supersededBy": "manual-cleanup-20261203",
+      "supersededAt": 1796266791897,
+      "retireReason": "测试残留清场（并发/坏样本），人工确认废弃"
+    },
+    {
+      "id": "rule-run-mx5jg80p-5gwp-5",
+      "industry": "女装",
+      "scene": "并发验证",
+      "owner": "卖点炼金师",
+      "hookPattern": "并发测试B",
+      "provenance": {
+        "sourceRun": "run-mx5jg80p-5gwp",
+        "sourceNode": "alchemy",
+        "derivedFrom": []
+      },
+      "confidence": "draft",
+      "result": null,
+      "createdAt": 1796191168690,
+      "supersededBy": "manual-cleanup-20261203",
+      "supersededAt": 1796266791897,
+      "retireReason": "测试残留清场（并发/坏样本），人工确认废弃"
+    },
+    {
+      "id": "rule-run-mx5jg80p-5gwp-6",
+      "industry": "女装",
+      "scene": "并发去重",
+      "owner": "卖点炼金师",
+      "hookPattern": "并发去重测试",
+      "provenance": {
+        "sourceRun": "run-mx5jg80p-5gwp",
+        "sourceNode": "alchemy",
+        "derivedFrom": []
+      },
+      "confidence": "draft",
+      "result": null,
+      "createdAt": 1796191174313,
+      "supersededBy": "manual-cleanup-20261203",
+      "supersededAt": 1796266791897,
+      "retireReason": "测试残留清场（并发/坏样本），人工确认废弃"
+    },
+    {
+      "id": "rule-run-mx74b9g5-qgwf-1",
+      "industry": "女装",
+      "scene": "8967小红书获客",
+      "owner": "小红书文案",
+      "hookPattern": "降温场景开场 + 加绒/常规二选一 + 高腰垂感显瘦 + 包邮/运费险/7天无理由 + 3标签",
+      "provenance": {
+        "sourceRun": "run-mx74b9g5-qgwf",
+        "sourceNode": "copy",
+        "derivedFrom": [
+          "pick",
+          "copy"
+        ]
+      },
+      "confidence": "draft",
+      "result": null,
+      "createdAt": 1796275974785
+    }
+  ]
+}

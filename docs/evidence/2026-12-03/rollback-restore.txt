@@ -1,0 +1,7 @@
+
+✅ 回滚完成，用时 0.2 秒（DSH 0.2.2-rc.5）
+   恢复来源：D:\deepseekH\_clean_test\backup-good
+   插件状态：已恢复到快照版本
+   数据目录：未动
+   下一步：打开 DSH → 对话里发「调用 hive_hello」→ 核对 botCount。
+   3 分钟判据：从执行本脚本到 hive_hello 返回 ok:true，总时长 ≤ 180 秒。

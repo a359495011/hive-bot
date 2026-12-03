@@ -1,0 +1,29 @@
+[
+  {
+    "bot": "工蜂",
+    "configuredModel": "deepseek-flash",
+    "lastUsedModel": null,
+    "provider": null,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheRead": 0
+  },
+  {
+    "bot": "文案手",
+    "configuredModel": "deepseek-v4-pro",
+    "lastUsedModel": "deepseek-v4-pro",
+    "provider": "deepseek-official",
+    "inputTokens": 11897,
+    "outputTokens": 239,
+    "cacheRead": 46208
+  },
+  {
+    "bot": "关键词手",
+    "configuredModel": "deepseek-flash",
+    "lastUsedModel": "deepseek-flash",
+    "provider": "deepseek-official",
+    "inputTokens": 11546,
+    "outputTokens": 101,
+    "cacheRead": 11264
+  }
+]

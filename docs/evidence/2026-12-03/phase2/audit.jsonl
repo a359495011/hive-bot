@@ -1,0 +1,1 @@
+{"ts":1796275387842,"kind":"tool-deny","code":"E_TOOL_DENIED","botId":"bot-2da5c6e8","botName":"文案手","tool":"hive_workflow_cancel","message":"工具调用被拒：bot=文案手(bot-2da5c6e8) tool=hive_workflow_cancel，不在 allowedTools 内","hint":"如果这个 Bot 确实需要 hive_workflow_cancel，把该工具加进它的 allowedTools；否则不要放开"}

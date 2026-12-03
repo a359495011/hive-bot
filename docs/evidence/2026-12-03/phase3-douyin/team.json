@@ -1,0 +1,29 @@
+[
+  {
+    "name": "抖音口播",
+    "id": "bot-3767183b",
+    "model": "deepseek-v4-pro",
+    "provider": "deepseek-official",
+    "allowedTools": 0,
+    "workbookPath": "D:\\deepseekH\\hive-bot\\assets\\示范店铺\\工作册-8967.md",
+    "sessionId": "session-1a62d4a6-2214-4baf-b854-edcb9d13754c"
+  },
+  {
+    "name": "小红书文案",
+    "id": "bot-7112a354",
+    "model": "deepseek-v4-pro",
+    "provider": "deepseek-official",
+    "allowedTools": 0,
+    "workbookPath": "D:\\deepseekH\\hive-bot\\assets\\示范店铺\\工作册-8967.md",
+    "sessionId": "session-9bfb7a54-aa34-4e6e-8a0d-1a68036df072"
+  },
+  {
+    "name": "小红书质检",
+    "id": "bot-6872c80b",
+    "model": "deepseek-flash",
+    "provider": "deepseek-official",
+    "allowedTools": 0,
+    "workbookPath": "D:\\deepseekH\\hive-bot\\assets\\示范店铺\\工作册-8967.md",
+    "sessionId": "session-b81a81ce-8240-473c-9cdc-8f336ec34aa9"
+  }
+]

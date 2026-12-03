@@ -1,4 +1,4 @@
-# pack.ps1 —— 打 Skill 安装包并更新发布清单（只记哈希，不记包体）
+﻿# pack.ps1 —— 打 Skill 安装包并更新发布清单（只记哈希，不记包体）
 #
 # 做三件事：
 #   1) 用当前代码生成 dist/hive-bot-skill-<ver>/（白名单 + 纯净性自检）
@@ -46,6 +46,9 @@ try {
   $markers = @()
   if ((Select-String -LiteralPath (Join-Path $stage 'index.js') -Pattern 'hive_knowledge_distill' -SimpleMatch -ErrorAction SilentlyContinue)) { $markers += '蒸馏' }
   if (Test-Path (Join-Path $stage 'src\host\coordinator.js')) { $markers += '空壳自举' }
+  if ((Select-String -LiteralPath (Join-Path $stage 'index.js') -Pattern 'hive_audit' -SimpleMatch -ErrorAction SilentlyContinue)) { $markers += '审计' }
+  if ((Select-String -LiteralPath (Join-Path $stage 'index.js') -Pattern 'hive_run_report' -SimpleMatch -ErrorAction SilentlyContinue)) { $markers += '复盘报告' }
+  if (Test-Path (Join-Path $stage 'delivery\自检.ps1')) { $markers += '出厂三件套' }
   $markerText = ($markers -join '+')
 
   $manifest = Join-Path $repo 'docs\发布清单.md'

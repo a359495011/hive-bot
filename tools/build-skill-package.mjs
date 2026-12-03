@@ -23,7 +23,7 @@ const files = [
   'index.js', 'client.js', 'cordis.patch.yml', 'package.json', 'icon.svg',
   'LICENSE', 'NOTICE',
 ]
-const dirs = ['src', 'locale']
+const dirs = ['src', 'locale', 'delivery', 'market', 'packs']
 const docs = ['INSTALL.md', 'TROUBLESHOOTING.md']
 
 for (const f of files) {
@@ -38,7 +38,7 @@ for (const d of docs) {
 cpSync(join(root, 'skills', 'hive-bot', 'SKILL.md'), join(stage, 'SKILL.md'))
 
 // —— 安装脚本（Windows）——
-writeFileSync(join(stage, 'install.ps1'), `# 工蜂 Skill 安装检查（DSH 之上，不独立运行）
+writeFileSync(join(stage, 'install.ps1'), '\uFEFF' + `# 工蜂 Skill 安装检查（DSH 之上，不独立运行）
 # 用法: powershell -ExecutionPolicy Bypass -File install.ps1 [-Install] [-Profile <名字>]
 param([switch]$Install, [string]$Profile = '')
 $ErrorActionPreference = 'Stop'
@@ -91,13 +91,22 @@ if (-not $Install) {
   exit 0
 }
 
-# 3) 安装 = 把本目录作为本地包加进 profile
+# 3) 安装 = 先做快照（可回滚），再把本目录作为本地包加进 profile
+$backupDir = Join-Path $home_ ("backups\\" + $chosen + "-factory-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+$rollback = Join-Path $here 'delivery\\回滚.ps1'
+if (Test-Path -LiteralPath $rollback) {
+  "安装前先做快照：$backupDir"
+  & $rollback -Profile $chosen -Backup $backupDir -Snapshot
+  if ($LASTEXITCODE -ne 0) { "❌ 安装前快照失败，停止安装（没有快照就不动客户的 DSH）" ; exit 5 }
+}
 Push-Location $profileDir
 try {
   & dsh plugin --profile $chosen add "file:$here"
   if ($LASTEXITCODE -ne 0) { "❌ 安装失败（exit=$LASTEXITCODE），把上面的输出原文贴出来" ; exit 4 }
 } finally { Pop-Location }
 "✅ 已加入 profile，请重启 DSH，然后调用 hive_hello 验证"
+"   自检：powershell -ExecutionPolicy Bypass -File '$here\\delivery\\自检.ps1'"
+"   回滚：powershell -ExecutionPolicy Bypass -File '$here\\delivery\\回滚.ps1' -Profile $chosen -Backup '$backupDir'"
 `, 'utf8')
 
 // —— 安装脚本（POSIX）——

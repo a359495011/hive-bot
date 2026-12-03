@@ -1,0 +1,22 @@
+{
+  "beforeCount": 6,
+  "afterCount": 7,
+  "addedRule": {
+    "id": "rule-run-mx74b9g5-qgwf-1",
+    "industry": "女装",
+    "scene": "8967小红书获客",
+    "owner": "小红书文案",
+    "hookPattern": "降温场景开场 + 加绒/常规二选一 + 高腰垂感显瘦 + 包邮/运费险/7天无理由 + 3标签",
+    "provenance": {
+      "sourceRun": "run-mx74b9g5-qgwf",
+      "sourceNode": "copy",
+      "derivedFrom": [
+        "pick",
+        "copy"
+      ]
+    },
+    "confidence": "draft",
+    "result": null,
+    "createdAt": 1796275974785
+  }
+}

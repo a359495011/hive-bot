@@ -1,0 +1,39 @@
+
+=== 1) 越权拦截（模拟工蜂调用高危工具 hive_workflow_cancel）===
+✅ 无白名单 Bot 调高危工具 → 拒绝 — 工具调用被拒：bot=越权测试(bot-test-1) tool=hive_workflow_cancel，不在 allowedTools 内
+✅ 拒绝码统一为 E_TOOL_DENIED — E_TOOL_DENIED
+✅ 有 hive_message 的 Bot 调高危工具 → 仍拒绝
+✅ 非 Hive agent（主会话）→ 放行
+✅ pre-execute 钩子真实返回 deny — {"kind":"deny","reason":"工具调用被拒：bot=越权测试(bot-test-1) tool=hive_workflow_cancel，不在 allowedTools 内（E_TOOL_DENIED）"}
+[DENY] bot=越权测试(bot-test-1) tool=hive_workflow_cancel code=E_TOOL_DENIED
+✅ deny 后没有继续执行 next()
+✅ 审计文件有 tool-deny 记录 — 374 bytes
+✅ 审计含 botId / 工具名 / code / 人话原因
+   审计原文：{"ts":1796274427611,"kind":"tool-deny","code":"E_TOOL_DENIED","botId":"bot-test-1","botName":"越权测试","tool":"hive_workflow_cancel","message":"工具调用被拒：bot=越权测试(bot-test-1) tool=hive_workflow_cancel，不在 allowedTools 内","hint":"如果这个 Bot 确实需要 hive_workflow_cancel，把该工具加进它的 allowedTools；否则不要放开"}
+
+=== 2) 异常压力：20 个空任务 / 20 个并发任务 ===
+✅ 20 个空任务全部拒绝（不炸、不静默入队） — {"accepted":false,"reason":"empty-text","code":"E_EMPTY_TEXT","key":"empty-0:bot-x"}
+✅ 空任务后队列里没有残留 — []
+✅ 20 个并发有效任务全部受理 — accepted=20/20
+✅ 并发后队列仍有界（<= 20，无重复膨胀） — live=20
+
+=== 3) 非法配置：坏 JSON / 形状不对 ===
+✅ 坏 JSON 不抛异常
+✅ 坏文件改名留存（不静默丢） — bots.json.broken-1796274427616
+✅ 加载结果标记 broken（供审计） — {"broken":true,"invalid":false,"backupPath":"C:\\Users\\Administrator\\AppData\\Local\\Temp\\hive-hardening-83mpIW\\home3\\hivebot\\bots.json.broken-1796274427616"}
+✅ 坏文件读入后回到空态且可继续启动
+✅ 形状不对（bots 非数组）不崩，标记 invalid — {"broken":false,"invalid":true,"reason":"bots-not-array"}
+
+=== 4) 业务复盘报告 ===
+✅ 报告文件已生成 — 1377 bytes
+✅ 报告含节点失败原因
+✅ 报告含知识沉淀
+✅ 未接订单源时不编成交额
+✅ 报告有下一步
+✅ WorkflowRunner 收尾自动写报告（reportPath） — C:\Users\Administrator\AppData\Local\Temp\hive-hardening-83mpIW\home6\hivebot\reports\run-run-test-0002.md
+✅ renderRunReport 可独立调用
+
+结论：24/24 项通过
+证据目录：C:\Users\Administrator\AppData\Local\Temp\hive-hardening-83mpIW
+
+✅ 加固四项离线验收全绿。

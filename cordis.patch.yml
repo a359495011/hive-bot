@@ -5,3 +5,5 @@
       name: '@local/hive-bot'
       config:
         enabled: true
+        brandName: 合衍智能
+        mode: queen

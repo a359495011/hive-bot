@@ -1,0 +1,26 @@
+[
+  {
+    "name": "工蜂",
+    "id": "bot-bdc7ce89",
+    "provider": "deepseek-official",
+    "model": "deepseek-flash",
+    "sessionId": "session-32b51747-052f-4aee-aadd-b6997ae7959f",
+    "allowedTools": 24
+  },
+  {
+    "name": "文案手",
+    "id": "bot-2da5c6e8",
+    "provider": "deepseek-official",
+    "model": "deepseek-v4-pro",
+    "sessionId": "session-5051bc4f-c692-48d9-97e9-c52bda456bc1",
+    "allowedTools": 0
+  },
+  {
+    "name": "关键词手",
+    "id": "bot-60ada0e8",
+    "provider": "deepseek-official",
+    "model": "deepseek-flash",
+    "sessionId": "session-b6d17a9a-ecd5-494a-87b9-828fb477d226",
+    "allowedTools": 0
+  }
+]

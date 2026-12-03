@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "errors": [],
+  "warnings": [],
+  "order": [
+    "approve_plan",
+    "pick",
+    "angle",
+    "copy",
+    "check",
+    "publish_gate"
+  ],
+  "nodeCount": 6,
+  "onFail": "abort",
+  "validatedAt": "2026-12-03T14:05:00+08:00"
+}

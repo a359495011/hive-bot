@@ -1,0 +1,114 @@
+[
+  {
+    "n": 1,
+    "model": "deepseek-flash",
+    "keyHeader": "<redacted>",
+    "userLen": 713,
+    "userHead": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。  第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改",
+    "userText": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。\n\n第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改）：\n\nversion: 0\nname: 阶段二-并行+审批\non_fail: abort\nnodes:\n  - id: copy\n    bot: 文案手\n    prompt: 写一段 50 字以内的女装夏季新品文案。只输出文案，不解释。\n  - id: keywords\n    bot: 关键词手\n    prompt: 从「女装夏季新品，轻薄透气，显瘦」提取 5 个关键词。只输出关键词，用顿号分隔，不解释。\n  - id: approve\n    type: approval\n    after: [copy, keywords]\n    policy: compliance-gate\n    prompt: 请主公审批这批文案与关键词，通过后才可对外使用。\n\n第 2 步：拿到 runId 后，调用 hive_workflow_status 轮询，最多 12 次。一旦看到 approve 节点的 state 是 awaiting-approval，立即停止轮询，不要调用 hive_workflow_approve，不要替主公签字。\n\n第 3 步：原样输出一个 JSON，字段：runId、runState、approveState、copyStartedAt、keywordsStartedAt、copyEndedAt、keywordsEndedAt、copyState、keywordsState。只输出这个 JSON。\n"
+  },
+  {
+    "n": 2,
+    "model": "deepseek-flash",
+    "keyHeader": "<redacted>",
+    "userLen": 824,
+    "userHead": "Generate the session title from this JSON array of human messages: [{\"seq\":8,\"text\":\"你是 Hi",
+    "userText": "Generate the session title from this JSON array of human messages:\n[{\"seq\":8,\"text\":\"你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。\\n\\n第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改）：\\n\\nversion: 0\\nname: 阶段二-并行+审批\\non_fail: abort\\nnodes:\\n  - id: copy\\n    bot: 文案手\\n    prompt: 写一段 50 字以内的女装夏季新品文案。只输出文案，不解释。\\n  - id: keywords\\n    bot: 关键词手\\n    prompt: 从「女装夏季新品，轻薄透气，显瘦」提取 5 个关键词。只输出关键词，用顿号分隔，不解释。\\n  - id: approve\\n    type: approval\\n    after: [copy, keywords]\\n    policy: compliance-gate\\n    prompt: 请主公审批这批文案与关键词，通过后才可对外使用。\\n\\n第 2 步：拿到 runId 后，调用 hive_workflow_status 轮询，最多 12 次。一旦看到 approve 节点的 state 是 awaiting-approval，立即停止轮询，不要调用 hive_workflow_approve，不要替主公签字。\\n\\n第 3 步：原样输出一个 JSON，字段：runId、runState、approveState、copyStartedAt、keywordsStartedAt、copyEndedAt、keywordsEndedAt、copyState、keywordsState。只输出这个 JSON。\\n\"}]"
+  },
+  {
+    "n": 3,
+    "model": "deepseek-flash",
+    "keyHeader": "<redacted>",
+    "userLen": 713,
+    "userHead": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。  第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改",
+    "userText": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。\n\n第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改）：\n\nversion: 0\nname: 阶段二-并行+审批\non_fail: abort\nnodes:\n  - id: copy\n    bot: 文案手\n    prompt: 写一段 50 字以内的女装夏季新品文案。只输出文案，不解释。\n  - id: keywords\n    bot: 关键词手\n    prompt: 从「女装夏季新品，轻薄透气，显瘦」提取 5 个关键词。只输出关键词，用顿号分隔，不解释。\n  - id: approve\n    type: approval\n    after: [copy, keywords]\n    policy: compliance-gate\n    prompt: 请主公审批这批文案与关键词，通过后才可对外使用。\n\n第 2 步：拿到 runId 后，调用 hive_workflow_status 轮询，最多 12 次。一旦看到 approve 节点的 state 是 awaiting-approval，立即停止轮询，不要调用 hive_workflow_approve，不要替主公签字。\n\n第 3 步：原样输出一个 JSON，字段：runId、runState、approveState、copyStartedAt、keywordsStartedAt、copyEndedAt、keywordsEndedAt、copyState、keywordsState。只输出这个 JSON。\n"
+  },
+  {
+    "n": 4,
+    "model": "deepseek-v4-pro",
+    "keyHeader": "<redacted>",
+    "userLen": 30,
+    "userHead": "写一段 50 字以内的女装夏季新品文案。只输出文案，不解释。",
+    "userText": "写一段 50 字以内的女装夏季新品文案。只输出文案，不解释。"
+  },
+  {
+    "n": 5,
+    "model": "deepseek-flash",
+    "keyHeader": "<redacted>",
+    "userLen": 44,
+    "userHead": "从「女装夏季新品，轻薄透气，显瘦」提取 5 个关键词。只输出关键词，用顿号分隔，不解释。",
+    "userText": "从「女装夏季新品，轻薄透气，显瘦」提取 5 个关键词。只输出关键词，用顿号分隔，不解释。"
+  },
+  {
+    "n": 6,
+    "model": "deepseek-flash",
+    "keyHeader": "<redacted>",
+    "userLen": 713,
+    "userHead": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。  第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改",
+    "userText": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。\n\n第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改）：\n\nversion: 0\nname: 阶段二-并行+审批\non_fail: abort\nnodes:\n  - id: copy\n    bot: 文案手\n    prompt: 写一段 50 字以内的女装夏季新品文案。只输出文案，不解释。\n  - id: keywords\n    bot: 关键词手\n    prompt: 从「女装夏季新品，轻薄透气，显瘦」提取 5 个关键词。只输出关键词，用顿号分隔，不解释。\n  - id: approve\n    type: approval\n    after: [copy, keywords]\n    policy: compliance-gate\n    prompt: 请主公审批这批文案与关键词，通过后才可对外使用。\n\n第 2 步：拿到 runId 后，调用 hive_workflow_status 轮询，最多 12 次。一旦看到 approve 节点的 state 是 awaiting-approval，立即停止轮询，不要调用 hive_workflow_approve，不要替主公签字。\n\n第 3 步：原样输出一个 JSON，字段：runId、runState、approveState、copyStartedAt、keywordsStartedAt、copyEndedAt、keywordsEndedAt、copyState、keywordsState。只输出这个 JSON。\n"
+  },
+  {
+    "n": 7,
+    "model": "deepseek-flash",
+    "keyHeader": "<redacted>",
+    "userLen": 713,
+    "userHead": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。  第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改",
+    "userText": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。\n\n第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改）：\n\nversion: 0\nname: 阶段二-并行+审批\non_fail: abort\nnodes:\n  - id: copy\n    bot: 文案手\n    prompt: 写一段 50 字以内的女装夏季新品文案。只输出文案，不解释。\n  - id: keywords\n    bot: 关键词手\n    prompt: 从「女装夏季新品，轻薄透气，显瘦」提取 5 个关键词。只输出关键词，用顿号分隔，不解释。\n  - id: approve\n    type: approval\n    after: [copy, keywords]\n    policy: compliance-gate\n    prompt: 请主公审批这批文案与关键词，通过后才可对外使用。\n\n第 2 步：拿到 runId 后，调用 hive_workflow_status 轮询，最多 12 次。一旦看到 approve 节点的 state 是 awaiting-approval，立即停止轮询，不要调用 hive_workflow_approve，不要替主公签字。\n\n第 3 步：原样输出一个 JSON，字段：runId、runState、approveState、copyStartedAt、keywordsStartedAt、copyEndedAt、keywordsEndedAt、copyState、keywordsState。只输出这个 JSON。\n"
+  },
+  {
+    "n": 8,
+    "model": "deepseek-flash",
+    "keyHeader": "<redacted>",
+    "userLen": 713,
+    "userHead": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。  第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改",
+    "userText": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。\n\n第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改）：\n\nversion: 0\nname: 阶段二-并行+审批\non_fail: abort\nnodes:\n  - id: copy\n    bot: 文案手\n    prompt: 写一段 50 字以内的女装夏季新品文案。只输出文案，不解释。\n  - id: keywords\n    bot: 关键词手\n    prompt: 从「女装夏季新品，轻薄透气，显瘦」提取 5 个关键词。只输出关键词，用顿号分隔，不解释。\n  - id: approve\n    type: approval\n    after: [copy, keywords]\n    policy: compliance-gate\n    prompt: 请主公审批这批文案与关键词，通过后才可对外使用。\n\n第 2 步：拿到 runId 后，调用 hive_workflow_status 轮询，最多 12 次。一旦看到 approve 节点的 state 是 awaiting-approval，立即停止轮询，不要调用 hive_workflow_approve，不要替主公签字。\n\n第 3 步：原样输出一个 JSON，字段：runId、runState、approveState、copyStartedAt、keywordsStartedAt、copyEndedAt、keywordsEndedAt、copyState、keywordsState。只输出这个 JSON。\n"
+  },
+  {
+    "n": 9,
+    "model": "deepseek-flash",
+    "keyHeader": "<redacted>",
+    "userLen": 713,
+    "userHead": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。  第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改",
+    "userText": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。\n\n第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改）：\n\nversion: 0\nname: 阶段二-并行+审批\non_fail: abort\nnodes:\n  - id: copy\n    bot: 文案手\n    prompt: 写一段 50 字以内的女装夏季新品文案。只输出文案，不解释。\n  - id: keywords\n    bot: 关键词手\n    prompt: 从「女装夏季新品，轻薄透气，显瘦」提取 5 个关键词。只输出关键词，用顿号分隔，不解释。\n  - id: approve\n    type: approval\n    after: [copy, keywords]\n    policy: compliance-gate\n    prompt: 请主公审批这批文案与关键词，通过后才可对外使用。\n\n第 2 步：拿到 runId 后，调用 hive_workflow_status 轮询，最多 12 次。一旦看到 approve 节点的 state 是 awaiting-approval，立即停止轮询，不要调用 hive_workflow_approve，不要替主公签字。\n\n第 3 步：原样输出一个 JSON，字段：runId、runState、approveState、copyStartedAt、keywordsStartedAt、copyEndedAt、keywordsEndedAt、copyState、keywordsState。只输出这个 JSON。\n"
+  },
+  {
+    "n": 10,
+    "model": "deepseek-flash",
+    "keyHeader": "<redacted>",
+    "userLen": 713,
+    "userHead": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。  第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改",
+    "userText": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。\n\n第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改）：\n\nversion: 0\nname: 阶段二-并行+审批\non_fail: abort\nnodes:\n  - id: copy\n    bot: 文案手\n    prompt: 写一段 50 字以内的女装夏季新品文案。只输出文案，不解释。\n  - id: keywords\n    bot: 关键词手\n    prompt: 从「女装夏季新品，轻薄透气，显瘦」提取 5 个关键词。只输出关键词，用顿号分隔，不解释。\n  - id: approve\n    type: approval\n    after: [copy, keywords]\n    policy: compliance-gate\n    prompt: 请主公审批这批文案与关键词，通过后才可对外使用。\n\n第 2 步：拿到 runId 后，调用 hive_workflow_status 轮询，最多 12 次。一旦看到 approve 节点的 state 是 awaiting-approval，立即停止轮询，不要调用 hive_workflow_approve，不要替主公签字。\n\n第 3 步：原样输出一个 JSON，字段：runId、runState、approveState、copyStartedAt、keywordsStartedAt、copyEndedAt、keywordsEndedAt、copyState、keywordsState。只输出这个 JSON。\n"
+  },
+  {
+    "n": 11,
+    "model": "deepseek-flash",
+    "keyHeader": "<redacted>",
+    "userLen": 713,
+    "userHead": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。  第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改",
+    "userText": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。\n\n第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改）：\n\nversion: 0\nname: 阶段二-并行+审批\non_fail: abort\nnodes:\n  - id: copy\n    bot: 文案手\n    prompt: 写一段 50 字以内的女装夏季新品文案。只输出文案，不解释。\n  - id: keywords\n    bot: 关键词手\n    prompt: 从「女装夏季新品，轻薄透气，显瘦」提取 5 个关键词。只输出关键词，用顿号分隔，不解释。\n  - id: approve\n    type: approval\n    after: [copy, keywords]\n    policy: compliance-gate\n    prompt: 请主公审批这批文案与关键词，通过后才可对外使用。\n\n第 2 步：拿到 runId 后，调用 hive_workflow_status 轮询，最多 12 次。一旦看到 approve 节点的 state 是 awaiting-approval，立即停止轮询，不要调用 hive_workflow_approve，不要替主公签字。\n\n第 3 步：原样输出一个 JSON，字段：runId、runState、approveState、copyStartedAt、keywordsStartedAt、copyEndedAt、keywordsEndedAt、copyState、keywordsState。只输出这个 JSON。\n"
+  },
+  {
+    "n": 12,
+    "model": "deepseek-flash",
+    "keyHeader": "<redacted>",
+    "userLen": 713,
+    "userHead": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。  第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改",
+    "userText": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。\n\n第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改）：\n\nversion: 0\nname: 阶段二-并行+审批\non_fail: abort\nnodes:\n  - id: copy\n    bot: 文案手\n    prompt: 写一段 50 字以内的女装夏季新品文案。只输出文案，不解释。\n  - id: keywords\n    bot: 关键词手\n    prompt: 从「女装夏季新品，轻薄透气，显瘦」提取 5 个关键词。只输出关键词，用顿号分隔，不解释。\n  - id: approve\n    type: approval\n    after: [copy, keywords]\n    policy: compliance-gate\n    prompt: 请主公审批这批文案与关键词，通过后才可对外使用。\n\n第 2 步：拿到 runId 后，调用 hive_workflow_status 轮询，最多 12 次。一旦看到 approve 节点的 state 是 awaiting-approval，立即停止轮询，不要调用 hive_workflow_approve，不要替主公签字。\n\n第 3 步：原样输出一个 JSON，字段：runId、runState、approveState、copyStartedAt、keywordsStartedAt、copyEndedAt、keywordsEndedAt、copyState、keywordsState。只输出这个 JSON。\n"
+  },
+  {
+    "n": 13,
+    "model": "deepseek-flash",
+    "keyHeader": "<redacted>",
+    "userLen": 713,
+    "userHead": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。  第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改",
+    "userText": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。\n\n第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改）：\n\nversion: 0\nname: 阶段二-并行+审批\non_fail: abort\nnodes:\n  - id: copy\n    bot: 文案手\n    prompt: 写一段 50 字以内的女装夏季新品文案。只输出文案，不解释。\n  - id: keywords\n    bot: 关键词手\n    prompt: 从「女装夏季新品，轻薄透气，显瘦」提取 5 个关键词。只输出关键词，用顿号分隔，不解释。\n  - id: approve\n    type: approval\n    after: [copy, keywords]\n    policy: compliance-gate\n    prompt: 请主公审批这批文案与关键词，通过后才可对外使用。\n\n第 2 步：拿到 runId 后，调用 hive_workflow_status 轮询，最多 12 次。一旦看到 approve 节点的 state 是 awaiting-approval，立即停止轮询，不要调用 hive_workflow_approve，不要替主公签字。\n\n第 3 步：原样输出一个 JSON，字段：runId、runState、approveState、copyStartedAt、keywordsStartedAt、copyEndedAt、keywordsEndedAt、copyState、keywordsState。只输出这个 JSON。\n"
+  },
+  {
+    "n": 14,
+    "model": "deepseek-flash",
+    "keyHeader": "<redacted>",
+    "userLen": 713,
+    "userHead": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。  第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改",
+    "userText": "你是 Hive 的操作员。严格按步骤调用工具，不要解释、不要跳步。\n\n第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改）：\n\nversion: 0\nname: 阶段二-并行+审批\non_fail: abort\nnodes:\n  - id: copy\n    bot: 文案手\n    prompt: 写一段 50 字以内的女装夏季新品文案。只输出文案，不解释。\n  - id: keywords\n    bot: 关键词手\n    prompt: 从「女装夏季新品，轻薄透气，显瘦」提取 5 个关键词。只输出关键词，用顿号分隔，不解释。\n  - id: approve\n    type: approval\n    after: [copy, keywords]\n    policy: compliance-gate\n    prompt: 请主公审批这批文案与关键词，通过后才可对外使用。\n\n第 2 步：拿到 runId 后，调用 hive_workflow_status 轮询，最多 12 次。一旦看到 approve 节点的 state 是 awaiting-approval，立即停止轮询，不要调用 hive_workflow_approve，不要替主公签字。\n\n第 3 步：原样输出一个 JSON，字段：runId、runState、approveState、copyStartedAt、keywordsStartedAt、copyEndedAt、keywordsEndedAt、copyState、keywordsState。只输出这个 JSON。\n"
+  }
+]

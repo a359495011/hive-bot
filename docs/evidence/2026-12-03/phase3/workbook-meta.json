@@ -1,0 +1,12 @@
+{
+  "path": "D:\\deepseekH\\hive-bot\\assets\\示范店铺\\工作册-8967.md",
+  "bytes": 2083,
+  "chars": 876,
+  "sha256": "18a6bacbcc2ecce6af7f4f31b0825feb4cb129645512f27508a0c5987a54959e",
+  "sources": [
+    "assets\\示范店铺\\客服-data.json",
+    "assets\\示范店铺\\knowledge\\products.json",
+    "assets\\示范店铺\\knowledge\\faq.md"
+  ],
+  "note": "演练数据，不含真实客户信息"
+}

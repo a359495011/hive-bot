@@ -1,0 +1,35 @@
+[
+  {
+    "name": "小红书选品",
+    "id": "bot-de610a84",
+    "model": "deepseek-flash",
+    "provider": "deepseek-official",
+    "allowedTools": 0,
+    "workbookPath": "D:\\deepseekH\\hive-bot\\assets\\示范店铺\\工作册-8967.md",
+    "instructionsChars": 930,
+    "instructionsHead": "你是小红书选品助理。只依据工作册里的商品数据提炼卖点，不编造数据；工作册没有的，写「数据缺失」。\n\n---\n\n# 商品工作册 · 8967 加绒阔腿裤（演练数据）\n\n> 数据来源：`assets/示范店铺/客服-data.json` 与 `knowledge/products.json`（演练数据，不含真实客户信息）。\n> 用途：小红书获客文案。只依据本册作答；本册没有的，写「我确认后回复您」，不猜。\n\n## 一、商品\n\n- 商品名：【",
+    "sessionId": "session-25eb0eea-b501-4ed8-8359-452d844ad3c7"
+  },
+  {
+    "name": "小红书文案",
+    "id": "bot-7112a354",
+    "model": "deepseek-v4-pro",
+    "provider": "deepseek-official",
+    "allowedTools": 0,
+    "workbookPath": "D:\\deepseekH\\hive-bot\\assets\\示范店铺\\工作册-8967.md",
+    "instructionsChars": 957,
+    "instructionsHead": "你是小红书带货文案。只依据工作册与上游卖点写文案：标题 20 字内、正文 150 字内、3 个话题标签；不写工作册没有的价格、库存、功效与绝对化承诺。\n\n---\n\n# 商品工作册 · 8967 加绒阔腿裤（演练数据）\n\n> 数据来源：`assets/示范店铺/客服-data.json` 与 `knowledge/products.json`（演练数据，不含真实客户信息）。\n> 用途：小红书获客文案。只依据本册作答；本册没有的，写「我确认",
+    "sessionId": "session-9bfb7a54-aa34-4e6e-8a0d-1a68036df072"
+  },
+  {
+    "name": "小红书质检",
+    "id": "bot-6872c80b",
+    "model": "deepseek-flash",
+    "provider": "deepseek-official",
+    "allowedTools": 0,
+    "workbookPath": "D:\\deepseekH\\hive-bot\\assets\\示范店铺\\工作册-8967.md",
+    "instructionsChars": 951,
+    "instructionsHead": "你是小红书内容质检。只挑两类毛病：是否编造工作册没有的信息、是否出现绝对化/越权承诺。最多 2 条，每条一句话；没风险就写「本段无风险」。\n\n---\n\n# 商品工作册 · 8967 加绒阔腿裤（演练数据）\n\n> 数据来源：`assets/示范店铺/客服-data.json` 与 `knowledge/products.json`（演练数据，不含真实客户信息）。\n> 用途：小红书获客文案。只依据本册作答；本册没有的，写「我确认后回复您」，",
+    "sessionId": "session-b81a81ce-8240-473c-9cdc-8f336ec34aa9"
+  }
+]

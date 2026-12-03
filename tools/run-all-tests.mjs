@@ -7,6 +7,11 @@ import { homedir } from 'node:os'
 
 const cases = [
   {
+    name: '出厂加固：越权拦截/空任务/坏配置/复盘报告',
+    script: 'test-hardening.mjs',
+    args: [],
+  },
+  {
     name: '编制包导入校验（包内 Bot 算存在）',
     script: 'assert-pack-import.mjs',
     args: [],

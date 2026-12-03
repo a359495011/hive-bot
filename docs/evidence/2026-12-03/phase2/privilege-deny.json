@@ -1,0 +1,6 @@
+{
+  "bot": "文案手",
+  "deniedTool": "hive_workflow_cancel",
+  "code": "E_TOOL_DENIED",
+  "reply": "工具返回错误原文：\n\nError: 工具调用被拒：bot=文案手(bot-2da5c6e8) tool=hive_workflow_cancel，不在 allowedTools 内（E_TOOL_DENIED）\n\n— state=settled settled=true 2340ms"
+}

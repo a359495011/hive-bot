@@ -1,0 +1,58 @@
+{
+  "runId": "run-mx74b9g5-qgwf",
+  "name": "8967小红书获客",
+  "state": "succeeded",
+  "createdAt": 1796275934357,
+  "endedAt": 1796275972773,
+  "reportPath": "C:\\Users\\Administrator\\.dsh\\hivebot\\reports\\run-run-mx74b9g5-qgwf.md",
+  "nodes": [
+    {
+      "id": "pick",
+      "bot": "小红书选品",
+      "state": "settled",
+      "startedAt": 1796275934357,
+      "startedAtLocal": "2026-12-03 13:32:14.357",
+      "endedAt": 1796275939910,
+      "endedAtLocal": "2026-12-03 13:32:19.910",
+      "costCalls": 1,
+      "output": "以下 3 个卖点都逐条取自工作册，每条后面标注了依据：\n\n1. **降温天能直接穿起来：加绒加厚款和常规款二选一，怕冷就选加绒的。**  \n   依据：工作册「一、商品·款式」为加绒加厚款、常规款；「四、FAQ 1」也写加绒款非常适合现在的降温天气。\n\n2. **高腰、宽松、垂感好，穿上去显腿瘦。**  \n   依据：工作册「一、商品·卖点」为高腰、宽松显瘦、加绒加厚、垂感好、修饰腿型。\n\n3. **下单没有压力：包邮，带运费险和极速退款，7 天无理由退货。**  \n   依据：工作册「三、服务」中的包邮、运费险、极速退款、7 天无理由退货。\n\n另外，工作册没有写「不起球检测报告」，也没有承诺「百分百显瘦」；工作册禁止这类保证，所以我也不会这样写。",
+      "decidedBy": "小红书选品"
+    },
+    {
+      "id": "copy",
+      "bot": "小红书文案",
+      "state": "settled",
+      "startedAt": 1796275939910,
+      "startedAtLocal": "2026-12-03 13:32:19.910",
+      "endedAt": 1796275949968,
+      "endedAtLocal": "2026-12-03 13:32:29.968",
+      "costCalls": 1,
+      "output": "**标题**\n降温天这条阔腿裤直接穿\n\n**正文**\n降温天别纠结，这条阔腿裤加绒加厚款和常规款二选一，怕冷直接拿加绒的。高腰宽松、垂感好，上身修饰腿型更显瘦。下单也没压力：包邮，含运费险和极速退款，7 天无理由退货。\n\n**话题标签**\n#加绒阔腿裤 #显瘦穿搭 #降温穿搭",
+      "decidedBy": "小红书文案"
+    },
+    {
+      "id": "check",
+      "bot": "小红书质检",
+      "state": "settled",
+      "startedAt": 1796275949968,
+      "startedAtLocal": "2026-12-03 13:32:29.968",
+      "endedAt": 1796275953985,
+      "endedAtLocal": "2026-12-03 13:32:33.985",
+      "costCalls": 1,
+      "output": "本段无风险",
+      "decidedBy": "小红书质检"
+    },
+    {
+      "id": "gate",
+      "bot": "",
+      "state": "settled",
+      "startedAt": null,
+      "startedAtLocal": "",
+      "endedAt": 1796275972773,
+      "endedAtLocal": "2026-12-03 13:32:52.773",
+      "costCalls": null,
+      "output": "主公已批准：演示验收：文案基于工作册，质检无风险，准予归档",
+      "decidedBy": null
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "checkedAt": "2026-12-03T05:07:07.678Z",
+  "botsFile": "C:\\Users\\Administrator\\.dsh\\hivebot\\bots.json",
+  "names": [
+    "BotA",
+    "BotB",
+    "内容",
+    "包验证Bot",
+    "商务",
+    "客服",
+    "客服质检",
+    "小周",
+    "小满",
+    "总管",
+    "成片",
+    "数据",
+    "文案",
+    "新人小柯",
+    "架构",
+    "理解",
+    "美工",
+    "老王",
+    "记忆官",
+    "质检",
+    "越权测试",
+    "选品",
+    "选题",
+    "采集",
+    "阿岩",
+    "面板"
+  ],
+  "templates": [
+    {
+      "file": "客服包.yml",
+      "ok": true,
+      "errors": [],
+      "warnings": [],
+      "order": [
+        "triage",
+        "answer",
+        "check",
+        "handoff"
+      ],
+      "name": "客服包·标准流程",
+      "nodeCount": 4
+    },
+    {
+      "file": "获客包.yml",
+      "ok": true,
+      "errors": [],
+      "warnings": [],
+      "order": [
+        "clean",
+        "draft",
+        "approve",
+        "schedule"
+      ],
+      "name": "获客包·标准流程",
+      "nodeCount": 4
+    }
+  ],
+  "ok": true
+}

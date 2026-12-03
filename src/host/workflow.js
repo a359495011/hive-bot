@@ -16,7 +16,9 @@
  * @module @local/hive-bot/host/workflow
  */
 
+import { dirname } from 'node:path'
 import { parseYaml } from './workflow-yaml.js'
+import { writeRunReport } from './run-report.js'
 
 /** 节点状态。 */
 export const NodeState = {
@@ -354,6 +356,8 @@ export class WorkflowRunner {
     this.log = log
     this.tickMs = options?.tickMs ?? 2000
     this.knowledge = options?.knowledge
+    // 报告落盘目录：$DSH_HOME/hivebot/reports（store.file = .../hivebot/bots.json）
+    this.reportHome = options?.reportHome ?? dirname(store.file)
     this.runs = new Map()
     this.restore()
     this.timer = setInterval(() => this.tick(), this.tickMs)
@@ -555,6 +559,7 @@ export class WorkflowRunner {
       node.state = NodeState.CANCELED
       node.error = reason
     }
+    this.finalizeRun(run)
     this.store.save(this.state())
     return { runId: run.id, state: run.state }
   }
@@ -606,6 +611,7 @@ export class WorkflowRunner {
       run.endedAt = Date.now()
       this.log.warn('工作流被驳回：%s/%s（%s）', run.name, nodeId, node.approvalNote)
     }
+    this.finalizeRun(run)
     this.store.save(this.state())
     this.tick()
     return { runId: run.id, nodeId, state: node.state, runState: run.state }
@@ -627,6 +633,7 @@ export class WorkflowRunner {
         run.state = RunState.FAILED
         run.endedAt = Date.now()
         this.log.warn('审批超时，工作流终止：%s/%s', run.name, node.id)
+        this.finalizeRun(run)
         changed = true
       }
       if (this.advance(run) === true) changed = true
@@ -811,6 +818,7 @@ export class WorkflowRunner {
       other.state = NodeState.CANCELED
       other.error = `aborted-by: ${node.id}`
     }
+    this.finalizeRun(run)
   }
 
   /** 所有节点都到终态 → 整轮收尾。 */
@@ -826,7 +834,30 @@ export class WorkflowRunner {
     if (failed.length > 0) run.error = `failed-nodes: ${failed.map(node => node.id).join(', ')}`
     else if (canceled.length > 0) run.error = `canceled-nodes: ${canceled.map(node => node.id).join(', ')}`
     this.log.info('工作流收尾：%s（%s）', run.name, run.state)
+    this.finalizeRun(run)
     return true
+  }
+
+  /**
+   * 一单到终态就落一份复盘报告。只写一次（reportPath 存在就跳过）。
+   * 报告失败不影响流程——报告是交付物，不是业务本身。
+   */
+  finalizeRun(run) {
+    if (run === undefined || run.state === RunState.RUNNING) return
+    if (typeof run.reportPath === 'string' && run.reportPath !== '') return
+    try {
+      const allRules = typeof this.knowledge?.list === 'function' ? this.knowledge.list(500) : []
+      const rules = allRules.filter(rule => rule?.provenance?.sourceRun === run.id)
+      const result = writeRunReport({ home: this.reportHome, run, rules })
+      if (typeof result.path === 'string') {
+        run.reportPath = result.path
+        this.log.info('复盘报告已生成：%s', result.path)
+      } else {
+        this.log.warn('复盘报告生成失败（不影响流程）：%s', result.error)
+      }
+    } catch (error) {
+      this.log.warn('复盘报告生成异常（不影响流程）：%s', String(error?.message ?? error))
+    }
   }
 
   dispose() {

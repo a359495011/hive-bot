@@ -1,0 +1,29 @@
+[
+  {
+    "bot": "抖音口播",
+    "configuredModel": "deepseek-v4-pro",
+    "lastUsedModel": "deepseek-v4-pro",
+    "provider": "deepseek-official",
+    "inputTokens": 7264,
+    "outputTokens": 2355,
+    "cacheRead": 8320
+  },
+  {
+    "bot": "小红书文案",
+    "configuredModel": "deepseek-v4-pro",
+    "lastUsedModel": "deepseek-v4-pro",
+    "provider": "deepseek-official",
+    "inputTokens": 7223,
+    "outputTokens": 1391,
+    "cacheRead": 7680
+  },
+  {
+    "bot": "小红书质检",
+    "configuredModel": "deepseek-flash",
+    "lastUsedModel": "deepseek-flash",
+    "provider": "deepseek-official",
+    "inputTokens": 7950,
+    "outputTokens": 706,
+    "cacheRead": 36992
+  }
+]

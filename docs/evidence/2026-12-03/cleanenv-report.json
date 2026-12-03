@@ -1,0 +1,123 @@
+{
+    "startedAt":  "2026-12-03T13:07:30",
+    "root":  "D:\\deepseekH\\_clean_test",
+    "steps":  [
+                  {
+                      "name":  "干净 profile 生成",
+                      "ok":  true,
+                      "detail":  "exit=0"
+                  },
+                  {
+                      "name":  "插件安装（不拉外网）",
+                      "ok":  true,
+                      "detail":  "exit=0 downloaded0=True"
+                  },
+                  {
+                      "name":  "纯净环境启动（无凭据）",
+                      "ok":  true,
+                      "detail":  "botCount=1 name=工蜂"
+                  },
+                  {
+                      "name":  "0.3.0 已挂载且路由可用",
+                      "ok":  true,
+                      "detail":  "brand=Hive"
+                  },
+                  {
+                      "name":  "允许工具 24+ 条（默认拒绝未被放开）",
+                      "ok":  true,
+                      "detail":  "allowedTools=24"
+                  },
+                  {
+                      "name":  "启动日志无 failed to import",
+                      "ok":  true,
+                      "detail":  "log=D:\\deepseekH\\_clean_test\\evidence\\02-first-start.out.log"
+                  },
+                  {
+                      "name":  "面板自检 6 项全绿（v0.3.0）",
+                      "ok":  true,
+                      "detail":  "version=0.3.0 checks=6"
+                  },
+                  {
+                      "name":  "面板暂停/开启接单",
+                      "ok":  true,
+                      "detail":  "off=工蜂 on=工蜂"
+                  },
+                  {
+                      "name":  "错误 token 被 403 拦截",
+                      "ok":  true,
+                      "detail":  "http=403"
+                  },
+                  {
+                      "name":  "导出数据（不含密钥）",
+                      "ok":  true,
+                      "detail":  "bots=1"
+                  },
+                  {
+                      "name":  "面板动作写入审计",
+                      "ok":  true,
+                      "detail":  "lines=3"
+                  },
+                  {
+                      "name":  "重启后 Bot 仍在且同一会话",
+                      "ok":  true,
+                      "detail":  "before=session-a96790d0-2ccd-451a-ba18-9fd8ae6636b6 after=session-a96790d0-2ccd-451a-ba18-9fd8ae6636b6"
+                  },
+                  {
+                      "name":  "重启后 hive_hello 数据一致",
+                      "ok":  true,
+                      "detail":  "botCount=1"
+                  },
+                  {
+                      "name":  "delivery\\自检.ps1 通过（-Json）",
+                      "ok":  true,
+                      "detail":  "{\r"
+                  },
+                  {
+                      "name":  "delivery\\操作面板.ps1 status",
+                      "ok":  true,
+                      "detail":  "见 panel-status.txt"
+                  },
+                  {
+                      "name":  "出厂快照生成",
+                      "ok":  true,
+                      "detail":  "backup=D:\\deepseekH\\_clean_test\\backup-good"
+                  },
+                  {
+                      "name":  "已注入损坏（断链后新建坏文件）",
+                      "ok":  true,
+                      "detail":  "index.js"
+                  },
+                  {
+                      "name":  "回滚恢复插件文件",
+                      "ok":  true,
+                      "detail":  "index.js"
+                  },
+                  {
+                      "name":  "回滚后是新进程（不是旧进程空转）",
+                      "ok":  true,
+                      "detail":  "before=32684 after=7028 owner=7028"
+                  },
+                  {
+                      "name":  "回滚后启动无 BROKEN/import 错误",
+                      "ok":  true,
+                      "detail":  "log=D:\\deepseekH\\_clean_test\\evidence\\05-after-rollback.out.log"
+                  },
+                  {
+                      "name":  "回滚后实例可用",
+                      "ok":  true,
+                      "detail":  "botCount=1"
+                  },
+                  {
+                      "name":  "回滚到可用 ≤180 秒",
+                      "ok":  true,
+                      "detail":  "1.8 秒"
+                  },
+                  {
+                      "name":  "测试未污染工作区 index.js",
+                      "ok":  true,
+                      "detail":  "sha256=DECCAD03C76162756E28D5A33608BF4D6E731480352E2A1541A112DCC8401DCD"
+                  }
+              ],
+    "ok":  true,
+    "finishedAt":  "2026-12-03T13:07:41"
+}

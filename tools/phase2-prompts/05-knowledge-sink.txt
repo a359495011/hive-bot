@@ -1,0 +1,16 @@
+你是 Hive 的操作员。只做一件事，不要解释。
+
+调用 hive_knowledge_sink，参数：
+  runId = run-mx73typa-s2pa
+  nodeId = copy
+  rules = [
+    {
+      "industry": "女装",
+      "scene": "夏季上新",
+      "owner": "文案手",
+      "hookPattern": "清凉一夏+轻盈显瘦+通勤约会场景，50字内",
+      "derivedFrom": ["copy"]
+    }
+  ]
+
+拿到工具返回后，原样输出 JSON；不要调用其它工具。

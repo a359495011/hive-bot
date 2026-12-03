@@ -1,0 +1,11 @@
+{
+  "runId": "run-mx73xzlz-bfvh",
+  "runState": "running",
+  "approveState": "awaiting-approval",
+  "copyStartedAt": "2026-12-03T05:21:55.079Z",
+  "keywordsStartedAt": "2026-12-03T05:21:55.080Z",
+  "copyEndedAt": "2026-12-03T05:21:57.736Z",
+  "keywordsEndedAt": "2026-12-03T05:21:57.736Z",
+  "copyState": "settled",
+  "keywordsState": "settled"
+}

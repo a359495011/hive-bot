@@ -24,9 +24,9 @@ export class BotStore {
   /**
    * @param {string} dshHome - DSH 家目录（$DSH_HOME）。
    */
-  constructor(dshHome) {
-    this.file = join(dshHome, 'hivebot', 'bots.json')
-    this.workspace = join(dshHome, 'hivebot', 'workspace')
+  constructor(dshHome, hiveHome = join(dshHome, 'hivebot')) {
+    this.file = join(hiveHome, 'bots.json')
+    this.workspace = join(hiveHome, 'workspace')
     this.timer = undefined
     this.pending = undefined
   }
@@ -36,16 +36,24 @@ export class BotStore {
     mkdirSync(dirname(this.file), { recursive: true })
     mkdirSync(this.workspace, { recursive: true })
     this.state = this.state ?? undefined
+    this.lastLoad = { broken: false, invalid: false }
     let state = emptyState()
     if (existsSync(this.file)) {
       try {
         const parsed = JSON.parse(readFileSync(this.file, 'utf8'))
         // 保留磁盘上的所有字段：只校验 bots，其余原样带回来。
         // 早先版本在这里重建对象，漏了 queue/throttle，导致每次重启丢队列。
-        if (parsed && Array.isArray(parsed.bots)) state = { ...parsed, version: VERSION }
+        if (parsed && Array.isArray(parsed.bots)) {
+          state = { ...parsed, version: VERSION }
+        } else {
+          // JSON 合法但形状不对：不静默当空态，标记出来让上层写审计。
+          this.lastLoad = { broken: false, invalid: true, reason: 'bots-not-array' }
+        }
       } catch {
         const broken = `${this.file}.broken-${Date.now()}`
-        try { renameSync(this.file, broken) } catch { /* 改名失败就忽略，反正回到空态 */ }
+        let backupPath
+        try { renameSync(this.file, broken); backupPath = broken } catch { /* 改名失败就忽略，反正回到空态 */ }
+        this.lastLoad = { broken: true, invalid: false, backupPath }
       }
     }
     this.state = state

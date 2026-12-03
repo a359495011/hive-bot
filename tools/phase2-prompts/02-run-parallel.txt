@@ -1,0 +1,20 @@
+你是 Hive 的操作员。严格按下面步骤调用工具，不要解释、不要跳步。
+
+第 1 步：调用 hive_workflow_run，yaml 参数严格使用下面全文（保留换行与缩进，一字不改）：
+
+version: 0
+name: 阶段二-并行
+on_fail: abort
+nodes:
+  - id: copy
+    bot: 文案手
+    prompt: 写一段 50 字以内的女装夏季新品文案。只输出文案，不解释。
+  - id: keywords
+    bot: 关键词手
+    prompt: 从「女装夏季新品，轻薄透气，显瘦」提取 5 个关键词。只输出关键词，用顿号分隔，不解释。
+
+第 2 步：拿到 runId 后，立刻调用 hive_workflow_status 轮询，最多 12 次。每次只看 state；如果 state 是 running，就继续调用下一次，不要停。直到 state 不是 running 才结束轮询。
+
+第 3 步：最后原样输出一个 JSON，字段：runId、finalState、nodes（每个节点给 id、bot、state、startedAt、endedAt、output 前 100 字）。
+
+只输出第 3 步的 JSON。

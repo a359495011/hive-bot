@@ -1,0 +1,21 @@
+{
+  "beforeCount": 0,
+  "afterCount": 1,
+  "addedRule": {
+    "id": "rule-run-mx73typa-s2pa-1",
+    "industry": "女装",
+    "scene": "夏季上新",
+    "owner": "文案手",
+    "hookPattern": "清凉一夏+轻盈显瘦+通勤约会场景，50字内",
+    "provenance": {
+      "sourceRun": "run-mx73typa-s2pa",
+      "sourceNode": "copy",
+      "derivedFrom": [
+        "copy"
+      ]
+    },
+    "confidence": "draft",
+    "result": null,
+    "createdAt": 1796275464149
+  }
+}
