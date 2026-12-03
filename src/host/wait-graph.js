@@ -81,6 +81,19 @@ export class WaitGraph {
       throw error
     }
     const state = this.state()
+    // 路由不可变：同一个 callId 建过边后，不能再改 from/to。
+    if (meta.callId !== undefined) {
+      const sameCall = state.waits.find(wait => wait.callId === String(meta.callId))
+      if (sameCall !== undefined) {
+        if (sameCall.from !== from || sameCall.to !== to) {
+          const error = new Error(`callId ${String(meta.callId)} 的路由不可变（已有 ${sameCall.from} → ${sameCall.to}）`)
+          error.code = 'IMMUTABLE_ROUTE'
+          this.log?.warn?.('拒绝改写委派路由：%s', String(meta.callId))
+          throw error
+        }
+        return true
+      }
+    }
     // 去重：同一 (from,to,kind,roomId) 已有开边时直接认作已建立，不再压栈。
     const roomKey = meta.roomId === undefined ? undefined : String(meta.roomId)
     const existing = state.waits.find(wait =>

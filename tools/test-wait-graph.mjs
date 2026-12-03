@@ -18,6 +18,13 @@ wg.acquire('a', 'b', 'call', { roomId: 'r1', callId: 'c1b' })
 assert.equal(wg.edges().length, 1, '重复边被压栈了')
 console.log('✅ 同一等待边不重复建立')
 
+// 路由不可变：同一 callId 改 from/to 必须被拒
+assert.throws(
+  () => wg.acquire('b', 'c', 'call', { roomId: 'r1', callId: 'c1' }),
+  /路由不可变/,
+)
+console.log('✅ 同一 callId 改路由被拒')
+
 assert.throws(() => wg.acquire('b', 'a', 'call', { callId: 'c2' }), /等待环/)
 console.log('✅ A→B 后再 B→A 被拒（DEADLOCK）')
 
