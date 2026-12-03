@@ -28,7 +28,13 @@ export class WaitGraph {
 
   /** 当前所有边（用于诊断）。 */
   edges() {
-    return this.state().waits.map(wait => ({ from: wait.from, to: wait.to, kind: wait.kind, at: wait.createdAt }))
+    return this.state().waits.map(wait => ({
+      from: wait.from, to: wait.to, kind: wait.kind, at: wait.createdAt,
+      ...wait.roomId === undefined ? {} : { roomId: wait.roomId },
+      ...wait.callId === undefined ? {} : { callId: wait.callId },
+      ...wait.returnAddress === undefined ? {} : { returnAddress: wait.returnAddress },
+      ...wait.traceId === undefined ? {} : { traceId: wait.traceId },
+    }))
   }
 
   /** 从 start 出发能否走回 target（BFS）。 */
@@ -54,8 +60,9 @@ export class WaitGraph {
    * @param {string} from - 等待方 botId
    * @param {string} to - 被等待方 botId
    * @param {string} kind - call / ask / approval
+   * @param {{roomId?:string, callId?:string, returnAddress?:string, traceId?:string}} [meta] - 协议 v2 的上下文
    */
-  acquire(from, to, kind = 'call') {
+  acquire(from, to, kind = 'call', meta = {}) {
     if (!['call', 'ask', 'approval'].includes(kind)) {
       const error = new Error(`未知等待类型：${kind}`)
       error.code = 'INVALID_ARG'
@@ -74,7 +81,13 @@ export class WaitGraph {
       throw error
     }
     const state = this.state()
-    state.waits.push({ from, to, kind, createdAt: Date.now() })
+    state.waits.push({
+      from, to, kind, createdAt: Date.now(),
+      ...meta.roomId === undefined ? {} : { roomId: String(meta.roomId) },
+      ...meta.callId === undefined ? {} : { callId: String(meta.callId) },
+      ...meta.returnAddress === undefined ? {} : { returnAddress: String(meta.returnAddress) },
+      ...meta.traceId === undefined ? {} : { traceId: String(meta.traceId) },
+    })
     this.store.save(state)
     return true
   }
@@ -84,6 +97,17 @@ export class WaitGraph {
     const state = this.state()
     state.waits = state.waits.filter(wait => !(wait.from === from && wait.to === to))
     this.store.save(state)
+  }
+
+  /** 按 callId 拆边：一次委派结算后只清它自己那条。 */
+  releaseByCall(callId) {
+    if (typeof callId !== 'string' || callId === '') return 0
+    const state = this.state()
+    const before = state.waits.length
+    state.waits = state.waits.filter(wait => wait.callId !== callId)
+    const removed = before - state.waits.length
+    if (removed > 0) this.store.save(state)
+    return removed
   }
 
   /** Bot 被删除时，清掉与它相关的所有边。 */
