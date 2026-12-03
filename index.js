@@ -19,6 +19,7 @@ import { WaitGraph } from './src/host/wait-graph.js'
 import { RunawayGuard } from './src/host/runaway-guard.js'
 import { KnowledgeStore } from './src/host/knowledge.js'
 import { WorkflowRunner } from './src/host/workflow.js'
+import { ensureCoordinator } from './src/host/coordinator.js'
 import { compareVersion as compareVersionShared, normalizePack, validatePackForImport } from './src/host/pack.js'
 
 /** 包版本，出现在自检与日志里。 */
@@ -98,6 +99,13 @@ export function apply(ctx, config = {}) {
   bots.attachQueue(queue)
   const knowledge = new KnowledgeStore(join(dshHome, 'hivebot'), log)
   const workflows = new WorkflowRunner(bots, queue, store, { tickMs: 2000, knowledge }, log)
+
+  // 空壳自举：团队为空时补一个内置「工蜂」协调者（不属于任何编制包）。
+  // 延后 3 秒等 agents 服务就绪；失败只告警，不阻断插件加载，也绝不覆盖已有团队。
+  const bootstrapTimer = setTimeout(() => {
+    ensureCoordinator(bots, log).catch(error => log.warn('空壳自举异常：%s', String(error?.message ?? error)))
+  }, 3000)
+  bootstrapTimer.unref?.()
   // 单回合失控守卫：连续全错的步、原地重复调用 → 在下一个步边界拒批，干净停下。
   const guard = new RunawayGuard({ maxErrorSteps: 3, maxStepErrors: 4, maxRepeatCalls: 3 }, log)
 
