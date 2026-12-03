@@ -324,6 +324,12 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'layout'],
       apply(ctx) {
+        // 样式注入：CSS 常量此前只定义未使用，导致面板裸文字。
+        const styleTag = document.createElement('style')
+        styleTag.setAttribute('data-hive-bot', '')
+        styleTag.textContent = CSS
+        document.head.appendChild(styleTag)
+        if (typeof ctx.effect === 'function') ctx.effect(() => () => styleTag.remove())
         ctx.slots.inject('main', () => ctx.slots.register({
           name: 'main',
           key: 'hive',
