@@ -13,6 +13,11 @@ assert.equal(edge.roomId, 'r1')
 assert.equal(edge.returnAddress, 'bot:a')
 console.log('✅ 边带 roomId/callId/returnAddress/traceId')
 
+// 去重：同 (from,to,kind,roomId) 再建一次不压栈
+wg.acquire('a', 'b', 'call', { roomId: 'r1', callId: 'c1b' })
+assert.equal(wg.edges().length, 1, '重复边被压栈了')
+console.log('✅ 同一等待边不重复建立')
+
 assert.throws(() => wg.acquire('b', 'a', 'call', { callId: 'c2' }), /等待环/)
 console.log('✅ A→B 后再 B→A 被拒（DEADLOCK）')
 

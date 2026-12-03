@@ -81,6 +81,15 @@ export class WaitGraph {
       throw error
     }
     const state = this.state()
+    // 去重：同一 (from,to,kind,roomId) 已有开边时直接认作已建立，不再压栈。
+    const roomKey = meta.roomId === undefined ? undefined : String(meta.roomId)
+    const existing = state.waits.find(wait =>
+      wait.from === from && wait.to === to && wait.kind === kind
+      && (wait.roomId === undefined ? undefined : String(wait.roomId)) === roomKey)
+    if (existing !== undefined) {
+      this.log?.info?.('等待边已存在，跳过重复建立：%s -> %s（%s）', from, to, kind)
+      return true
+    }
     state.waits.push({
       from, to, kind, createdAt: Date.now(),
       ...meta.roomId === undefined ? {} : { roomId: String(meta.roomId) },
