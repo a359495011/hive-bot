@@ -352,8 +352,46 @@ export class GroupService {
     return { message, deliveries }
   }
 
+  /** 从账本折叠出群历史：message/delivery/reply 三类事件合成消息视图。 */
+  historyFromLedger(groupKey, limit) {
+    const group = this.find(groupKey)
+    if (group === undefined) throw new Error(`没有这个群：${groupKey}`)
+    const events = this.ledger.readTail(group.id, Math.max(limit * 4, 200))
+    const byId = new Map()
+    const order = []
+    for (const event of events) {
+      if (event.type === 'message') {
+        const message = {
+          id: event.id, groupId: group.id, from: event.from, text: event.text,
+          route: event.route, mentions: event.mentions ?? [], traceId: event.traceId,
+          createdAt: event.at, deliveries: [],
+          ...event.kind === undefined ? {} : { kind: event.kind },
+          ...event.callId === undefined ? {} : { callId: event.callId },
+        }
+        byId.set(event.id, message)
+        order.push(message)
+      } else if (event.type === 'delivery') {
+        const message = byId.get(event.messageId)
+        if (message !== undefined) message.deliveries.push({ bot: event.bot, state: event.state })
+      } else if (event.type === 'reply') {
+        order.push({
+          id: `reply-${event.seq}`, groupId: group.id,
+          from: { kind: 'bot', name: event.bot }, text: event.text,
+          route: 'reply', mentions: [], traceId: '', createdAt: event.at, deliveries: [],
+          replyTo: event.messageId,
+          ...event.callId === undefined ? {} : { callId: event.callId },
+        })
+      }
+    }
+    return { group: { id: group.id, name: group.name }, messages: order.slice(-Math.max(1, limit)) }
+  }
+
   /** 群历史：最近 limit 条消息 + 投递状态。 */
   history(groupKey, limit = 20) {
+    // 账本优先；任何异常都退回 state，读路径不能因账本挂掉。
+    if (this.ledger !== undefined) {
+      try { return this.historyFromLedger(groupKey, limit) } catch { /* 回退 state */ }
+    }
     const state = this.state()
     const group = this.find(groupKey)
     if (group === undefined) throw new Error(`没有这个群：${groupKey}`)
