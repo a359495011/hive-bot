@@ -249,7 +249,15 @@ export function apply(ctx, config = {}) {
       return
     }
     if (event?.type === 'turn/end') {
-      queue.noteProgress(bot, signatureOf(progressOf(sessionId)))
+      const item = progressOf(sessionId)
+      queue.noteProgress(bot, signatureOf(item))
+      // steward-lite 测量模式：只记规模（轮次/字符），绝不压缩。
+      const stats = bot.contextStats ?? { rounds: 0, chars: 0 }
+      stats.rounds += 1
+      stats.chars += item.text.length
+      stats.updatedAt = Date.now()
+      bot.contextStats = stats
+      try { store.save(store.state) } catch { /* 落盘失败不影响回合 */ }
       progress.delete(sessionId)
       return
     }
