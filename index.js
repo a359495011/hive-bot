@@ -8,8 +8,10 @@
  */
 
 import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { existsSync, readFileSync } from 'node:fs'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import z from '@deepseek-ai/schemastery'
 import { BotStore } from './src/host/store.js'
@@ -23,9 +25,13 @@ import { WorkflowRunner } from './src/host/workflow.js'
 import { ensureCoordinator } from './src/host/coordinator.js'
 import { answerLocally, rulesAsEntries } from './src/host/offline-fallback.js'
 import { compareVersion as compareVersionShared, normalizePack, validatePackForImport } from './src/host/pack.js'
+import { AuditLog } from './src/host/audit.js'
+import { MemoryStore } from './src/host/memory.js'
+import { createToolGate } from './src/host/tool-gate.js'
+import { ErrorCode } from './src/host/errors.js'
 
 /** 包版本，出现在自检与日志里。 */
-const VERSION = '0.2.0'
+const VERSION = '0.3.0'
 
 export const name = 'hive-bot'
 
@@ -44,6 +50,8 @@ export const Config = z.object({
   allowPriorityInversion: z.boolean().default(false).description('允许低档老化越过 foreground（会破坏 FG 最先出队的口径）'),
   offlineFallback: z.boolean().default(true).description('模型不可用时用本地 FAQ 兜底作答（断网不装死）'),
   offlineFaqPath: z.string().description('本地 FAQ 文件路径（JSON 数组 [{q,a}]）；留空则只用知识库规则'),
+  dataDir: z.string().description('Hive 数据目录；留空则用 DSH_HOME/hivebot。纯净底座建议单独目录。'),
+  mode: z.string().default('auto').description('运行形态：queen（蜂后）/ base（开源工蜂）/ auto（按是否带 packs 推断）。'),
 })
 
 /** 文本型工具结果的统一投影。 */
@@ -55,7 +63,20 @@ export function apply(ctx, config = {}) {
 
   const log = ctx.logger('hive-bot')
   const dshHome = process.env.DSH_HOME ?? join(homedir(), '.dsh')
-  const store = new BotStore(dshHome)
+  const pluginRoot = dirname(fileURLToPath(import.meta.url))
+  const configuredDataDir = String(process.env.HIVE_DATA_DIR ?? config.dataDir ?? '').trim()
+  const hiveHome = configuredDataDir === ''
+    ? join(dshHome, 'hivebot')
+    : isAbsolute(configuredDataDir) ? configuredDataDir : resolve(dshHome, configuredDataDir)
+  const configuredMode = String(process.env.HIVE_MODE ?? config.mode ?? 'auto').trim()
+  const isBase = configuredMode === 'base'
+    ? true
+    : configuredMode === 'queen' ? false : !existsSync(join(pluginRoot, 'packs'))
+  const store = new BotStore(dshHome, hiveHome)
+  // 审计是证据：拦截、暂停、面板动作都落盘，客户能直接把文件回传。
+  const audit = new AuditLog(hiveHome)
+  // 长期记忆：Bot 自己的 + 团队共享的，纯 Markdown，落 <hiveHome>/memory。
+  const memory = new MemoryStore(join(hiveHome, 'memory'))
 
   const selection = ctx.get('agentDefaultModel')?.currentSelection?.()
   const defaults = {
@@ -70,24 +91,31 @@ export function apply(ctx, config = {}) {
   /** 语义化版本比较：a>b 返回 1，a<b 返回 -1，相等 0。用于编制包的最低版本校验。 */
   const compareVersion = compareVersionShared
 
-  // ===== 工具白名单：全局卡点（B 方案，挂 root 才能覆盖 Bot agent）=====
-  ctx.root.on('tools/pre-execute', async (exec, next) => {
-    const bot = bots.findByAgent(exec?.agent?.id)
-    // ① 非 Hive 的 agent（主会话、其他插件）→ 放行
-    // ② 已知缺口：Hive Bot 未绑会话时也落到这里，当前按放行处理（未验）
-    if (bot === undefined) return next()
-    const toolName = String(exec?.name ?? '')
-    if (!bots.canUse(bot, toolName)) {
-      console.error(`[DENY] bot=${bot.name}(${bot.id}) tool=${toolName}`)
-      return {
-        kind: 'deny',
-        reason: `工具调用被拒：bot=${bot.name}(${bot.id}) tool=${toolName}，不在 allowedTools 内`,
-      }
-    }
-    return next()
-  })
-
   const bots = new BotManager(ctx, store, defaults, log)
+  bots.setMemory(memory)
+
+  // ===== 工具白名单：全局卡点（B 方案，挂 root 才能覆盖 Bot agent）=====
+  ctx.root.on('tools/pre-execute', createToolGate(bots, audit))
+
+  // 坏状态文件被安全改名后要在审计里留一笔，否则「重启后团队没了」查无实据。
+  if (store.lastLoad?.broken === true) {
+    audit.write({
+      kind: 'config-broken',
+      code: ErrorCode.CONFIG_BROKEN,
+      message: `状态文件无法解析，已改名留存：${store.lastLoad.backupPath ?? '（改名也失败）'}`,
+      hint: '系统已回到空态继续运行；把 .broken-* 文件回传交付人排查，不要直接删',
+    })
+  } else if (store.lastLoad?.invalid === true) {
+    audit.write({
+      kind: 'config-invalid',
+      code: ErrorCode.CONFIG_INVALID,
+      message: `状态文件结构不对：${store.lastLoad.reason ?? 'unknown'}（bots 不是数组），已按空态启动`,
+      hint: '先备份 bots.json，再让交付人核对结构；不要手工拼接乱改',
+    })
+  }
+
+  /** 群回复回填要在队列构造时就拿到 groups，所以先声明、后赋值。 */
+  let groupService
   const queue = new TurnQueue(bots, store, {
     maxPerBot: 50,
     quotaEvery: config.quotaEvery,
@@ -97,8 +125,12 @@ export function apply(ctx, config = {}) {
     unreachableMs: config.unreachableTimeoutMs,
     agingMs: config.agingStepMs,
     allowPriorityInversion: config.allowPriorityInversion,
+    onGroupReply: payload => {
+      try { groupService?.recordReply(payload) } catch (error) { log.warn('群回复回填异常：%s', String(error?.message ?? error)) }
+    },
   }, log)
   const groups = new GroupService(bots, store, { maxHops: 3, queue }, log)
+  groupService = groups
   const waits = new WaitGraph(store, log)
   bots.attachQueue(queue)
   const knowledge = new KnowledgeStore(join(dshHome, 'hivebot'), log)
@@ -219,6 +251,8 @@ export function apply(ctx, config = {}) {
     }, {})
     return {
       ts: Date.now(),
+      brand,
+      version: VERSION,
       bots: bots.list().map(bot => {
         const row = counts.find(item => item.bot === bot.name)
         return {
@@ -238,29 +272,477 @@ export function apply(ctx, config = {}) {
   const webServer = ctx.get('webServer')
   /** 路由注册结果：诊断用（hive_diag 读取）。 */
   let routeStatus = webServer !== undefined ? 'registering' : 'pending-webserver'
+
+  // ── 操作面板控制口：只监听本机回环 + 一次性 token，不做远程管理 ──
+  const panelTokenFile = join(hiveHome, 'panel.token')
+  const panelToken = (() => {
+    try {
+      if (existsSync(panelTokenFile)) {
+        const existing = readFileSync(panelTokenFile, 'utf8').trim()
+        if (existing.length >= 32) return existing
+      }
+    } catch { /* 读不到就重建 */ }
+    const created = randomBytes(24).toString('hex')
+    try { mkdirSync(hiveHome, { recursive: true }); writeFileSync(panelTokenFile, created, 'utf8') } catch { /* 写不了就只在内存里用 */ }
+    return created
+  })()
+
+  const panelReply = (res, status, payload) => {
+    const body = JSON.stringify(payload)
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+    res.end(body)
+  }
+
+  const readJsonBody = async req => {
+    let size = 0
+    const chunks = []
+    for await (const chunk of req) {
+      size += chunk.length
+      if (size > 64 * 1024) throw new Error('请求体超过 64KB')
+      chunks.push(chunk)
+    }
+    const text = Buffer.concat(chunks).toString('utf8').trim()
+    if (text === '') return {}
+    return JSON.parse(text)
+  }
+
+  const tokenMatches = candidate => {
+    // 先散列再定长比较，避免长度差异泄露信息。
+    const a = createHash('sha256').update(String(candidate)).digest()
+    const b = createHash('sha256').update(panelToken).digest()
+    return a.length === b.length && timingSafeEqual(a, b)
+  }
+
+  const sanitizeBot = bot => ({
+    id: bot.id,
+    name: bot.name,
+    instructions: bot.instructions ?? '',
+    tags: bot.tags ?? [],
+    model: bot.model,
+    allowedTools: Array.isArray(bot.allowedTools) ? bot.allowedTools : [],
+    offline: bot.offline === true,
+    createdAt: bot.createdAt,
+  })
+
+  /** 面板动作：只做标准动作，顺手写审计。 */
+  const runPanelAction = async body => {
+    const action = String(body?.action ?? '')
+
+    if (action === 'status' || action === 'selfcheck') {
+      const rules = knowledge.list(500)
+      return {
+        ok: true,
+        action,
+        brand,
+        version: VERSION,
+        botCount: bots.list().length,
+        groupCount: groups.list().length,
+        knowledgeCount: rules.length,
+        queue: queue.counts(),
+        alerts: alerts.slice(-10),
+        checks: action === 'status' ? undefined : [
+          { id: 'plugin', ok: true, detail: `${brand} ${VERSION} 已挂载` },
+          { id: 'bots', ok: bots.list().length > 0, detail: `Bot ${bots.list().length} 个` },
+          { id: 'groups', ok: true, detail: `群 ${groups.list().length} 个` },
+          { id: 'knowledge', ok: true, detail: `知识规则 ${rules.length} 条` },
+          { id: 'audit', ok: audit.stats().bytes >= 0, detail: `审计 ${audit.stats().bytes} 字节` },
+          { id: 'offline-fallback', ok: config.offlineFallback !== false, detail: config.offlineFallback === false ? '已关闭' : '断网兜底已开启' },
+        ],
+      }
+    }
+
+    if (action === 'online' || action === 'offline') {
+      const wantOnline = action === 'online'
+      const names = Array.isArray(body?.names) ? body.names.map(String) : []
+      const targets = body?.all === true ? bots.list() : names.map(name => bots.find(name)).filter(Boolean)
+      if (targets.length === 0) {
+        return { ok: false, code: ErrorCode.PANEL_BAD_REQUEST, message: '没有指定要操作的人', hint: '传 names: ["客服"] 或 all: true' }
+      }
+      const changed = []
+      const missing = []
+      for (const name of names) if (bots.find(name) === undefined) missing.push(name)
+      for (const target of targets) {
+        if ((target.offline === true) === !wantOnline) { changed.push(target.name); continue }
+        bots.setOnline(target.id, wantOnline)
+        changed.push(target.name)
+      }
+      audit.write({
+        kind: wantOnline ? 'panel-online' : 'panel-offline',
+        botName: changed.join(','),
+        message: `面板${wantOnline ? '开启接单' : '暂停业务'}：${changed.join('、') || '无变化'}`,
+        hint: '',
+      })
+      return { ok: true, action, changed, missing, online: wantOnline }
+    }
+
+    if (action === 'probe') {
+      const all = bots.list()
+      const target = body?.name === undefined ? all[0] : all.find(bot => bot.name === String(body.name) || bot.id === String(body.name))
+      if (target === undefined) {
+        return { ok: false, code: ErrorCode.PANEL_BAD_REQUEST, message: `没有这个 Bot：${String(body?.name ?? '')}`, hint: '先用 status 看有哪些人' }
+      }
+      const started = Date.now()
+      const result = await bots.send({
+        botId: target.id,
+        text: '这是系统自检，请只回复 OK 两个字母，不要调用任何工具。',
+        timeoutMs: 45000,
+      })
+      const ms = Date.now() - started
+      const modelOk = result.offline !== true && String(result.reply ?? '').includes('OK')
+      audit.write({
+        kind: 'panel-probe',
+        botId: target.id,
+        botName: target.name,
+        message: `面板模型连通性自检：${modelOk ? '通过' : '未通过'}（${ms}ms，offline=${result.offline === true}）`,
+        hint: modelOk ? '' : '检查模型凭据与网络；断网时本地兜底仍可用',
+      })
+      return { ok: true, action, bot: target.name, reply: String(result.reply ?? ''), offline: result.offline === true, fallbackReason: String(result.fallbackReason ?? ''), ms, modelOk }
+    }
+
+    if (action === 'export') {
+      const rules = knowledge.list(500).filter(rule => rule.confidence === 'validated')
+      const payload = {
+        schema: 'hive-export/v1',
+        brand,
+        version: VERSION,
+        exportedAt: new Date().toISOString(),
+        note: '只含团队配置与已验证规则，不含密钥、不含客户聊天原文。',
+        bots: bots.state.bots.map(sanitizeBot),
+        groups: groups.list(),
+        workflows: workflows.definitions(),
+        knowledge: rules,
+      }
+      audit.write({ kind: 'panel-export', message: `面板导出数据：${payload.bots.length} 人 / ${payload.workflows.length} 条工作流 / ${rules.length} 条规则`, hint: '' })
+      return { ok: true, action, data: payload }
+    }
+
+    if (action === 'report') {
+      const recent = workflows.list(1)
+      if (recent.length === 0) return { ok: false, code: ErrorCode.PANEL_BAD_REQUEST, message: '还没有跑过工作流，没有复盘报告', hint: '先跑一单，报告会自动生成' }
+      const run = workflows.runOf(recent[0].runId)
+      const path = typeof run.reportPath === 'string' ? run.reportPath : ''
+      let markdown = ''
+      if (path !== '' && existsSync(path)) { try { markdown = readFileSync(path, 'utf8') } catch { markdown = '' } }
+      return { ok: true, action, runId: run.id, name: run.name, state: run.state, path, markdown }
+    }
+
+    return { ok: false, code: ErrorCode.PANEL_BAD_REQUEST, message: `不认识的动作：${action || '（空）'}`, hint: '可用动作：status / online / offline / probe / export / selfcheck / report' }
+  }
+
+  /**
+   * 编制包市场：读 pluginRoot/market/index.json，并核对每个包里的 Bot 是否已在团队里。
+   * 只读，不做安装；安装走后续 /hive/market/install。
+   */
+  const marketPayload = () => {
+    const indexPath = join(pluginRoot, 'market', 'index.json')
+    if (!existsSync(indexPath)) return { ok: false, error: 'market-index-missing', packs: [] }
+    try {
+      const raw = JSON.parse(readFileSync(indexPath, 'utf8'))
+      const packs = (Array.isArray(raw.packs) ? raw.packs : []).map(pack => {
+        let detail
+        try { detail = JSON.parse(readFileSync(join(pluginRoot, String(pack.path ?? '')), 'utf8')) } catch { detail = undefined }
+        const botNames = Array.isArray(pack.botNames)
+          ? pack.botNames.map(String)
+          : Array.isArray(detail?.bots) ? detail.bots.map(bot => String(bot?.name ?? '')).filter(Boolean) : []
+        const groupNames = Array.isArray(pack.groupNames)
+          ? pack.groupNames.map(String)
+          : Array.isArray(detail?.groups) ? detail.groups.map(group => String(group?.name ?? '')).filter(Boolean) : []
+        const workflowNames = Array.isArray(pack.workflowNames)
+          ? pack.workflowNames.map(String)
+          : Array.isArray(detail?.workflows) ? detail.workflows.map(flow => String(flow?.name ?? '')).filter(Boolean) : []
+        const installedBots = botNames.filter(name => bots.find(name) !== undefined)
+        return {
+          ...pack,
+          botNames,
+          groupNames,
+          workflowNames,
+          installed: botNames.length > 0 && installedBots.length === botNames.length,
+          installedBots: installedBots.length,
+        }
+      })
+      return { ok: true, source: raw.source ?? {}, packs }
+    } catch (error) {
+      return { ok: false, error: String(error instanceof Error ? error.message : error), packs: [] }
+    }
+  }
+
+  /**
+   * 市场安装：只读本机包体 → 校验 bytes/sha256 → 复用 importPack 导入。
+   * V2 本地 UI 安装口；包体在 pluginRoot/packs 下。
+   */
+  const marketInstall = async id => {
+    const wanted = String(id ?? '').trim()
+    if (wanted === '') return { ok: false, message: '缺少包 id' }
+    const indexPath = join(pluginRoot, 'market', 'index.json')
+    if (!existsSync(indexPath)) return { ok: false, message: 'market/index.json 不存在' }
+    let rawIndex
+    try { rawIndex = JSON.parse(readFileSync(indexPath, 'utf8')) } catch (error) { return { ok: false, message: `市场索引解析失败：${String(error?.message ?? error)}` } }
+    const meta = (Array.isArray(rawIndex.packs) ? rawIndex.packs : []).find(pack => String(pack.id) === wanted)
+    if (meta === undefined) return { ok: false, message: `市场里没有包 ${wanted}` }
+    const packFile = join(pluginRoot, 'packs', String(meta.path ?? ''))
+    if (!existsSync(packFile)) return { ok: false, message: `包体不在本机：${String(meta.path ?? '')}` }
+    const buffer = readFileSync(packFile)
+    if (meta.bytes !== undefined && buffer.length !== Number(meta.bytes)) {
+      return { ok: false, message: `字节数不符：索引 ${meta.bytes}，实际 ${buffer.length}` }
+    }
+    if (typeof meta.sha256 === 'string' && meta.sha256 !== '') {
+      const actual = createHash('sha256').update(buffer).digest('hex')
+      if (actual !== meta.sha256.toLowerCase()) return { ok: false, message: `sha256 校验失败：期望 ${meta.sha256}，实际 ${actual}` }
+    }
+    let raw
+    try { raw = JSON.parse(buffer.toString('utf8')) } catch (error) { return { ok: false, message: `包体 JSON 解析失败：${String(error?.message ?? error)}` } }
+    const result = await importPack(raw, false)
+    if (result.errors.length > 0) return { ok: false, message: `导入被拒绝：${result.errors.join('；')}`, errors: result.errors }
+    audit.write({ kind: 'market-install', message: `市场安装 ${String(meta.id)} ${String(meta.name)}：+${result.createdBots} Bot / +${result.createdGroups} 群`, hint: '' })
+    return { ok: true, id: meta.id, name: meta.name, ...result }
+  }
+
+  const BASE_PROMPT = `你是合衍智能的「合衍主脑」，这套 HiveBot 纯净底座的总调度。
+现在是底座模式：没有预装业务包，没有客户数据，只有你和一个干净的工作台。
+
+职责：
+1. 接住主人的一句话，先复述目标，再判断要不要拆任务。
+2. 需要团队时，给出岗位建议（名称/职责/输入/输出），不要擅自创建。
+3. 不编造产品、价格、客户数据；底座里没有的，直接说没有。
+4. 回复简洁，先给下一步，不写长篇。
+5. 涉及对外发布、花钱、动账号，提醒主人审批。`
+
+  const QUEEN_PROMPT = `你是合衍智能的「合衍主脑」，蜂后调度中枢。
+当前团队、群、队列和工作流状态由系统提供；你负责接指令、拆任务、匹配岗位、初审风险、汇总给主公。
+
+职责：
+1. 先复述目标，再判断要不要拆；拆的时候给节点、依赖、负责岗位。
+2. 需要新增/删除 Bot、建群、跑高消耗任务时，先给方案，等主公审批；不擅自执行。
+3. 不编造业务数据；团队里没有的能力，直接说没有。
+4. 对外发布、花钱、动账号，必须提醒主公审批。
+5. 回复简洁，先结论后动作。`
+
+  const shellState = () => {
+    const status = statusPayload()
+    const main = bots.find('合衍主脑')
+    return {
+      ...status,
+      ok: true,
+      mode: isBase ? 'base' : 'queen',
+      botCount: bots.list().length,
+      groupCount: groups.list().length,
+      groups: groups.list().map(group => ({ name: group.name, members: Array.isArray(group.members) ? group.members.length : 0 })),
+      knowledgeCount: knowledge.list(1000).length,
+      mainBot: main === undefined ? null : { name: main.name, status: main.status ?? 'idle' },
+    }
+  }
+
+  const MAIN_TOOLS = ['hive_hello', 'hive_bot_list', 'hive_group_list', 'hive_workflow_list', 'hive_queue_status', 'hive_alerts', 'hive_dead_letters', 'hive_knowledge_retrieve']
+
+  const ensureMainBot = async () => {
+    const existing = bots.find('合衍主脑')
+    if (existing !== undefined) return existing
+    await bots.create({
+      name: '合衍主脑',
+      instructions: isBase ? BASE_PROMPT : QUEEN_PROMPT,
+      allowedTools: MAIN_TOOLS,
+    })
+    const created = bots.find('合衍主脑')
+    if (created === undefined) throw new Error('主脑创建失败')
+    return created
+  }
+
+  const shellChat = async text => {
+    const content = String(text ?? '').trim()
+    if (content === '') return { ok: false, message: '说一句话再发送' }
+    if (content.length > 4000) return { ok: false, message: '单条消息不超过 4000 字' }
+    const main = await ensureMainBot()
+    const result = await bots.send({ botId: main.name, text: content, timeoutMs: 120_000 })
+    return {
+      ok: true,
+      bot: main.name,
+      reply: String(result.reply ?? ''),
+      state: String(result.state ?? 'unknown'),
+      settled: result.settled === true,
+      elapsedMs: Number(result.elapsedMs ?? 0),
+      offline: result.offline === true,
+      fallbackReason: result.fallbackReason === undefined ? undefined : String(result.fallbackReason),
+    }
+  }
+
+  /** 建群时的默认成员：主脑优先，其次工蜂，最后第一个 Bot。 */
+  const pickDefaultMember = () => {
+    const all = bots.list()
+    for (const name of ['合衍主脑', '工蜂']) {
+      const hit = all.find(bot => bot.name === name)
+      if (hit !== undefined) return hit.name
+    }
+    return all[0]?.name
+  }
+
+  /** 从「建一个文案群」里取群名。 */
+  const parseGroupName = text => {
+    const match = String(text ?? '').match(/建(?:一个|个)?\s*([^\s，,。；;]{1,20}?)\s*群/)
+    return match === null ? '' : match[1].trim()
+  }
+
+  /** 从整句话里认出被点到的成员；一个都没认到时退回默认成员。 */
+  const parseMembers = (text, name) => {
+    const hits = bots.list()
+      .filter(bot => bot.name !== name && String(text ?? '').includes(bot.name))
+      .map(bot => bot.name)
+    if (hits.length > 0) return hits
+    const fallback = pickDefaultMember()
+    return fallback === undefined ? [] : [fallback]
+  }
+
   const registerRoute = server => {
     try {
       ctx.effect(() => server.register({
         kind: 'prefix',
         path: '/hive',
         handler: (req, res) => {
-          try {
-            if ((req.method ?? 'GET') !== 'GET') {
-              res.writeHead(405, { allow: 'GET', 'content-type': 'application/json; charset=utf-8' })
-              res.end(JSON.stringify({ error: 'method-not-allowed' }))
-              return
+          void (async () => {
+            try {
+              const method = req.method ?? 'GET'
+              if (method === 'POST') {
+                const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+                const remote = req.socket?.remoteAddress ?? ''
+                const loopback = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1'
+                if (!loopback) return panelReply(res, 403, { ok: false, code: ErrorCode.PANEL_FORBIDDEN, message: '面板只允许本机访问', hint: '' })
+                // V2 本地市场安装口：只回环；不带面板 token，供 Web UI 直接点安装。
+                if (url.pathname === '/hive/market/install') {
+                  const body = await readJsonBody(req)
+                  const result = await marketInstall(body?.id)
+                  return panelReply(res, result.ok === true ? 200 : 400, result)
+                }
+                // 纯净底座主脑对话：只回环，Web UI 直接调用。
+                if (url.pathname === '/hive/shell/chat') {
+                  const body = await readJsonBody(req)
+                  const result = await shellChat(body?.text)
+                  return panelReply(res, result.ok === true ? 200 : 400, result)
+                }
+                // 极简创世界面：建群。只回环；不收 token，前端直接可用。
+                if (url.pathname === '/hive/groups/create') {
+                  const body = await readJsonBody(req)
+                  const raw = String(body?.text ?? '').trim()
+                  const name = String(body?.name ?? '').trim() || parseGroupName(raw)
+                  if (name === '') {
+                    return panelReply(res, 400, { ok: false, message: '群名没解析出来，按「建一个XX群」的说法来' })
+                  }
+                  const explicit = Array.isArray(body?.members) ? body.members.map(String).filter(Boolean) : []
+                  const members = explicit.length > 0 ? explicit : parseMembers(raw, name)
+                  if (members.length === 0) {
+                    return panelReply(res, 400, { ok: false, message: '群里至少要有一个 Bot，先建一个 Bot 再建群' })
+                  }
+                  try {
+                    const created = groups.create({ name, members, avatar: body?.avatar, tagline: body?.tagline })
+                    return panelReply(res, 200, { ok: true, group: groups.list().find(item => item.id === created.id) ?? created })
+                  } catch (error) {
+                    return panelReply(res, 409, { ok: false, message: String(error?.message ?? error) })
+                  }
+                }
+                // 角色个性化：只改展示层（名字 / 头像 / 颜色 / 状态标签），不动成员与路由。
+                if (url.pathname === '/hive/groups/update') {
+                  const body = await readJsonBody(req)
+                  try {
+                    const updated = groups.update(String(body?.group ?? ''), {
+                      name: body?.name, avatar: body?.avatar, color: body?.color, tagline: body?.tagline,
+                    })
+                    return panelReply(res, 200, { ok: true, group: updated })
+                  } catch (error) {
+                    return panelReply(res, 409, { ok: false, message: String(error?.message ?? error) })
+                  }
+                }
+                // 极简创世界面：往群里发话。只回环。
+                if (url.pathname === '/hive/groups/post') {
+                  const body = await readJsonBody(req)
+                  try {
+                    const result = await groups.post({ group: String(body?.group ?? ''), text: String(body?.text ?? '') })
+                    return panelReply(res, 200, {
+                      ok: true,
+                      message: { id: result.message.id, createdAt: result.message.createdAt },
+                      note: result.note ?? '',
+                      deliveries: result.deliveries.map(task => ({
+                        bot: bots.find(task.targetBotId)?.name ?? task.targetBotId,
+                        state: task.state,
+                      })),
+                    })
+                  } catch (error) {
+                    return panelReply(res, 400, { ok: false, message: String(error?.message ?? error) })
+                  }
+                }
+                // 长期记忆：增 / 删。只回环。
+                if (url.pathname === '/hive/memory/add' || url.pathname === '/hive/memory/remove') {
+                  const body = await readJsonBody(req)
+                  const scope = body?.scope === 'team' ? 'team' : 'own'
+                  const bot = body?.bot === undefined || String(body.bot) === '' ? undefined : bots.find(String(body.bot))
+                  if (scope === 'own' && bot === undefined) {
+                    return panelReply(res, 400, { ok: false, message: 'own 作用域需要 bot 参数（Bot 名字）' })
+                  }
+                  try {
+                    if (url.pathname.endsWith('/add')) {
+                      const result = memory.add({
+                        scope, botId: bot?.id, text: body?.text,
+                        source: String(body?.source ?? ''), by: '主人',
+                      })
+                      return panelReply(res, 200, { ok: true, id: result.entry.id, evicted: result.evicted })
+                    }
+                    memory.remove({ scope, botId: bot?.id, id: String(body?.id ?? ''), by: '主人' })
+                    return panelReply(res, 200, { ok: true })
+                  } catch (error) {
+                    return panelReply(res, 400, { ok: false, message: String(error?.message ?? error) })
+                  }
+                }
+                if (!tokenMatches(req.headers['x-hive-token'] ?? '')) {
+                  return panelReply(res, 403, { ok: false, code: ErrorCode.PANEL_FORBIDDEN, message: '面板 token 不对', hint: `读 ${panelTokenFile}` })
+                }
+                const body = await readJsonBody(req)
+                const result = await runPanelAction(body)
+                return panelReply(res, result.ok === true ? 200 : 400, result)
+              }
+              if (method !== 'GET') return panelReply(res, 405, { ok: false, message: '只允许 GET 或 POST' })
+              const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+              if (url.pathname === '/hive/market') return panelReply(res, 200, marketPayload())
+              if (url.pathname === '/hive/shell/state') return panelReply(res, 200, shellState())
+              // 极简创世界面：群列表 / 群历史 / 页面本体
+              if (url.pathname === '/hive/groups') return panelReply(res, 200, { ok: true, groups: groups.list() })
+              if (url.pathname === '/hive/groups/log') {
+                const groupKey = url.searchParams.get('group') ?? ''
+                const limit = Math.min(Math.max(Number(url.searchParams.get('limit') ?? 60) || 60, 1), 200)
+                try {
+                  const history = groups.history(groupKey, limit)
+                  return panelReply(res, 200, { ok: true, group: history.group, messages: history.messages })
+                } catch (error) {
+                  return panelReply(res, 404, { ok: false, message: String(error?.message ?? error) })
+                }
+              }
+              // 长期记忆读取
+              if (url.pathname === '/hive/memory') {
+                const scope = url.searchParams.get('scope') === 'team' ? 'team' : 'own'
+                const botName = url.searchParams.get('bot') ?? ''
+                const bot = botName === '' ? undefined : bots.find(botName)
+                if (scope === 'own' && bot === undefined) {
+                  return panelReply(res, 400, { ok: false, message: 'own 作用域需要 bot 参数（Bot 名字）' })
+                }
+                return panelReply(res, 200, {
+                  ok: true, scope, bot: bot?.name ?? '', entries: memory.read(scope, bot?.id),
+                })
+              }
+              if (url.pathname === '/hive/ui') {
+                try {
+                  const page = readFileSync(join(pluginRoot, 'ui.html'))
+                  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+                  return res.end(page)
+                } catch (error) {
+                  return panelReply(res, 500, { ok: false, message: `界面文件读不到：${String(error?.message ?? error)}` })
+                }
+              }
+              return panelReply(res, 200, statusPayload())
+            } catch (error) {
+              const message = error instanceof Error ? error.message : String(error)
+              return panelReply(res, 500, { ok: false, code: ErrorCode.INTERNAL, message, hint: '把这条错误回传交付人' })
             }
-            const body = JSON.stringify(statusPayload())
-            res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-            res.end(body)
-          } catch (error) {
-            res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' })
-            res.end(JSON.stringify({ error: 'internal', message: String(error) }))
-          }
+          })()
         },
       }))
       routeStatus = 'registered'
-      log.info('Hive 状态路由已注册：GET /hive/status')
+      log.info('Hive 路由已注册：GET /hive/status · POST /hive/panel')
     } catch (error) {
       routeStatus = 'error: ' + String(error)
       log.warn('状态路由注册失败：%s', String(error))
@@ -325,6 +807,188 @@ export function apply(ctx, config = {}) {
         home: join(dshHome, 'hivebot'),
         model: JSON.stringify(defaults.model),
       }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_audit',
+    description: `读最近的安全审计记录（工具拦截、配置损坏、面板动作）。文件在 ${join(hiveHome, 'audit.jsonl')}，可直接回传。`,
+    parameters: {
+      limit: { type: 'number', description: '最多几条，默认 50，上限 500。' },
+      kind: { type: 'string', description: '只看某一类：tool-deny / config-broken / config-invalid / panel-online / panel-offline / panel-export / panel-probe。' },
+      botId: { type: 'string', description: '只看某个 Bot 的记录。' },
+      tool: { type: 'string', description: '只看某个工具名的拦截记录。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          file: { type: 'string', required: true },
+          bytes: { type: 'number', required: true },
+          count: { type: 'number', required: true },
+          entries: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: true,
+              properties: {
+                ts: { type: 'number' },
+                kind: { type: 'string' },
+                code: { type: 'string' },
+                message: { type: 'string' },
+                hint: { type: 'string' },
+                botId: { type: 'string' },
+                botName: { type: 'string' },
+                tool: { type: 'string' },
+              },
+            },
+          },
+        },
+      },
+      render: textRender,
+    },
+    execute(args) {
+      const rows = audit.read(args ?? {})
+      const stats = audit.stats()
+      return { file: stats.file, bytes: stats.bytes, count: rows.length, entries: rows }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_run_report',
+    description: '看最近一次（或指定）工作流的业务复盘报告：做成了什么、踩了什么坑、沉淀了什么知识。报告已自动落盘。',
+    parameters: {
+      runId: { type: 'string', description: '工作流运行 id；省略则取最近一次。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          runId: { type: 'string', required: true },
+          name: { type: 'string', required: true },
+          state: { type: 'string', required: true },
+          path: { type: 'string', required: true },
+          markdown: { type: 'string', required: true },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: value.markdown }],
+    },
+    execute(args) {
+      const recent = workflows.list(20)
+      const runId = typeof args?.runId === 'string' && args.runId !== '' ? args.runId : recent[0]?.runId
+      if (runId === undefined) throw new Error('还没有跑过工作流，没有复盘报告可看')
+      const run = workflows.runOf(runId)
+      if (typeof run.reportPath !== 'string' || !existsSync(run.reportPath)) workflows.finalizeRun(run)
+      const path = typeof run.reportPath === 'string' ? run.reportPath : ''
+      let markdown = ''
+      if (path !== '' && existsSync(path)) markdown = readFileSync(path, 'utf8')
+      else markdown = `报告还没有生成（运行状态：${run.state}）。工作流一收尾会自动生成。`
+      return { runId: run.id, name: run.name, state: run.state, path, markdown }
+    },
+  }))
+
+  /** 记忆作用域解析：Bot 调用默认写自己；人（无 agent）默认写团队。 */
+  const memoryScopeFor = (exec, requested) => {
+    const caller = exec?.agent === undefined ? undefined : bots.findBySession(exec.agent.id)
+    const scope = requested === 'team' ? 'team' : requested === 'own' ? 'own' : (caller === undefined ? 'team' : 'own')
+    return { caller, scope, botId: caller?.id }
+  }
+  const canWriteTeamMemory = caller => caller === undefined || ['合衍主脑', '工蜂'].includes(caller.name)
+
+  ctx.tools.register(defineTool({
+    name: 'hive_memory_add',
+    description: `记一条长期记忆（跨会话留存）：用户偏好、决定、纠正、不该再问的事实。默认记到当前 Bot 自己；scope=team 写团队共享（只有主脑/工蜂/人能写）。像密钥的内容会被拒绝。`,
+    parameters: {
+      text: { type: 'string', description: '要记住的一条事，不超过 300 字。' },
+      scope: { type: 'string', description: 'own（默认，Bot 自己）或 team（团队共享）。' },
+      source: { type: 'string', description: '来源，如「群 文案组 · 2026-12-03」。' },
+    },
+    output: {
+      schema: {
+        type: 'object', additionalProperties: false, properties: {
+          ok: { type: 'boolean', required: true },
+          id: { type: 'string', required: true },
+          scope: { type: 'string', required: true },
+          evicted: { type: 'number', required: true },
+        },
+      },
+      render: textRender,
+    },
+    async execute(args, exec) {
+      const { caller, scope, botId } = memoryScopeFor(exec, args?.scope)
+      if (scope === 'team' && !canWriteTeamMemory(caller)) throw new Error('团队记忆只有主脑、工蜂或主人能写')
+      if (scope === 'own' && botId === undefined) throw new Error('自己作用域需要在 Bot 会话里调用')
+      const result = memory.add({
+        scope, botId, text: args?.text,
+        source: args?.source ?? '', by: caller?.name ?? '主人',
+      })
+      return { ok: true, id: result.entry.id, scope, evicted: result.evicted }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_memory_search',
+    description: `查长期记忆：按关键词检索，或列出全部。默认查当前 Bot 自己；scope=team 查团队共享。`,
+    parameters: {
+      query: { type: 'string', description: '关键词；留空则列出最近的条目。' },
+      scope: { type: 'string', description: 'own（默认）或 team。' },
+      limit: { type: 'number', description: '最多几条，默认 20，上限 50。' },
+    },
+    output: {
+      schema: {
+        type: 'object', additionalProperties: false, properties: {
+          ok: { type: 'boolean', required: true },
+          scope: { type: 'string', required: true },
+          entries: {
+            type: 'array', required: true,
+            items: {
+              type: 'object', additionalProperties: false,
+              properties: {
+                id: { type: 'string', required: true },
+                text: { type: 'string', required: true },
+                added: { type: 'string', required: true },
+                by: { type: 'string', required: true },
+              },
+            },
+          },
+        },
+      },
+      render: textRender,
+    },
+    async execute(args, exec) {
+      const { caller, scope, botId } = memoryScopeFor(exec, args?.scope)
+      if (scope === 'own' && botId === undefined) throw new Error('自己作用域需要在 Bot 会话里调用；查团队请传 scope=team')
+      const entries = memory.search({ scope, botId, query: args?.query ?? '', limit: args?.limit ?? 20 })
+      return { ok: true, scope, entries: entries.map(item => ({ id: item.id, text: item.text, added: item.added, by: item.by })) }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_memory_remove',
+    description: `删一条长期记忆（按 id）。默认删当前 Bot 自己的；scope=team 删团队共享。团队记忆只有主脑/工蜂/人能删。`,
+    parameters: {
+      id: { type: 'string', description: '记忆 id，形如 m-a1b2c3。' },
+      scope: { type: 'string', description: 'own（默认）或 team。' },
+    },
+    output: {
+      schema: {
+        type: 'object', additionalProperties: false, properties: {
+          ok: { type: 'boolean', required: true },
+          id: { type: 'string', required: true },
+          scope: { type: 'string', required: true },
+        },
+      },
+      render: textRender,
+    },
+    async execute(args, exec) {
+      const { caller, scope, botId } = memoryScopeFor(exec, args?.scope)
+      if (scope === 'team' && !canWriteTeamMemory(caller)) throw new Error('团队记忆只有主脑、工蜂或主人能删')
+      if (scope === 'own' && botId === undefined) throw new Error('自己作用域需要在 Bot 会话里调用')
+      memory.remove({ scope, botId, id: String(args?.id ?? ''), by: caller?.name ?? '主人' })
+      return { ok: true, id: String(args?.id ?? ''), scope }
     },
   }))
 
@@ -879,6 +1543,68 @@ export function apply(ctx, config = {}) {
     },
   }))
 
+  /**
+   * 导入一份已解析的编制包。工具与市场安装共用，避免两份逻辑。
+   */
+  const importPack = async (raw, dryRun = false) => {
+    let createdBots = 0
+    let createdGroups = 0
+    let skipped = 0
+
+    // 兼容层：有 pack.version 走新格式；否则旧格式（schemaVersion=0）转成新格式再导
+    const normalized = normalizePack(raw, VERSION)
+    if (normalized.error !== undefined) {
+      return { createdBots: 0, createdGroups: 0, skipped: 0, errors: [normalized.error] }
+    }
+    const pack = normalized.pack
+
+    // 校验一~四在 src/host/pack.js（纯函数，门禁可直接断言这条路径）
+    const checkedPack = validatePackForImport(pack, {
+      version: VERSION,
+      botExists: name => bots.find(name) !== undefined,
+      validateWorkflow: (yaml, options) => workflows.validate(yaml, options),
+    })
+    const { errors, botList, groupList, workflowList, knowledgeList } = checkedPack
+
+    // 不部分导入：有任何错误就整包拒绝
+    if (errors.length > 0) return { createdBots: 0, createdGroups: 0, skipped: 0, errors }
+
+    // ── 写入 ──
+    for (const entry of botList) {
+      const name = entry.name.trim()
+      if (dryRun) { createdBots += 1; continue }
+      await bots.create({
+        name,
+        ...entry.instructions === undefined ? {} : { instructions: entry.instructions },
+        ...entry.model?.provider === undefined ? {} : { provider: entry.model.provider },
+        ...entry.model?.model === undefined ? {} : { model: entry.model.model },
+      })
+      if (Array.isArray(entry.tags)) bots.update(name, { tags: entry.tags })
+      createdBots += 1
+    }
+
+    for (const entry of groupList) {
+      if (typeof entry?.name !== 'string') continue
+      if (groups.list().some(group => group.name === entry.name)) { skipped += 1; continue }
+      if (dryRun) { createdGroups += 1; continue }
+      groups.create({ name: entry.name, members: Array.isArray(entry.members) ? entry.members : [] })
+      createdGroups += 1
+    }
+
+    for (const wf of workflowList) {
+      if (dryRun) continue
+      workflows.save(wf.yaml)
+    }
+
+    // 知识规则以 validated 身份入库（包里只可能是 validated）
+    for (const rule of knowledgeList) {
+      if (dryRun) continue
+      knowledge.adoptValidated(rule)
+    }
+
+    return { createdBots, createdGroups, skipped, errors: [] }
+  }
+
   ctx.tools.register(defineTool({
     name: 'hive_team_import',
     description: `导入 ${brand} 团队资产包。按名字幂等：已存在的 Bot/群跳过不重建。dryRun=true 时只校验不落库。`,
@@ -921,62 +1647,7 @@ export function apply(ctx, config = {}) {
       }
 
       const dryRun = args?.dryRun === true
-      let createdBots = 0
-      let createdGroups = 0
-      let skipped = 0
-
-      // 兼容层：有 pack.version 走新格式；否则旧格式（schemaVersion=0）转成新格式再导
-      const normalized = normalizePack(raw, VERSION)
-      if (normalized.error !== undefined) {
-        return { createdBots: 0, createdGroups: 0, skipped: 0, errors: [normalized.error] }
-      }
-      const pack = normalized.pack
-
-      // 校验一~四在 src/host/pack.js（纯函数，门禁可直接断言这条路径）
-      const checkedPack = validatePackForImport(pack, {
-        version: VERSION,
-        botExists: name => bots.find(name) !== undefined,
-        validateWorkflow: (yaml, options) => workflows.validate(yaml, options),
-      })
-      const { errors, botList, groupList, workflowList, knowledgeList } = checkedPack
-
-      // 不部分导入：有任何错误就整包拒绝
-      if (errors.length > 0) return { createdBots: 0, createdGroups: 0, skipped: 0, errors }
-
-      // ── 写入 ──
-      for (const entry of botList) {
-        const name = entry.name.trim()
-        if (dryRun) { createdBots += 1; continue }
-        await bots.create({
-          name,
-          ...entry.instructions === undefined ? {} : { instructions: entry.instructions },
-          ...entry.model?.provider === undefined ? {} : { provider: entry.model.provider },
-          ...entry.model?.model === undefined ? {} : { model: entry.model.model },
-        })
-        if (Array.isArray(entry.tags)) bots.update(name, { tags: entry.tags })
-        createdBots += 1
-      }
-
-      for (const entry of groupList) {
-        if (typeof entry?.name !== 'string') continue
-        if (groups.list().some(group => group.name === entry.name)) { skipped += 1; continue }
-        if (dryRun) { createdGroups += 1; continue }
-        groups.create({ name: entry.name, members: Array.isArray(entry.members) ? entry.members : [] })
-        createdGroups += 1
-      }
-
-      for (const wf of workflowList) {
-        if (dryRun) continue
-        workflows.save(wf.yaml)
-      }
-
-      // 知识规则以 validated 身份入库（包里只可能是 validated）
-      for (const rule of knowledgeList) {
-        if (dryRun) continue
-        knowledge.adoptValidated(rule)
-      }
-
-      return { createdBots, createdGroups, skipped, errors: [] }
+      return await importPack(raw, dryRun)
     },
   }))
 

@@ -12,6 +12,17 @@ import { randomUUID } from 'node:crypto'
 /** 默认限流：单条消息最多被转几次，防止 Bot 互相 @ 形成风暴。 */
 const DEFAULT_MAX_HOPS = 3
 
+/** 角色卡默认色板：名字哈希取色，保证同名同色、不同名尽量不同色。 */
+const AVATAR_COLORS = ['#f59e0b', '#fb7185', '#a78bfa', '#60a5fa', '#34d399', '#2dd4bf', '#f472b6', '#facc15']
+
+/** 由名字稳定映射到一个色值。 */
+export function colorForName(name) {
+  const text = String(name ?? '')
+  let hash = 0
+  for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) >>> 0
+  return AVATAR_COLORS[hash % AVATAR_COLORS.length]
+}
+
 /**
  * 群里被点到名的 Bot 可以合法地不接话：回 `[PASS]` 或空消息即可。
  * 对齐 DS Bot 的 isPass 语义（行为层面，不复制实现）。
@@ -82,7 +93,7 @@ export class GroupService {
   }
 
   /** 建群。成员按名字解析成 botId。 */
-  create({ name, members }) {
+  create({ name, members, avatar, tagline }) {
     const state = this.state()
     const groupName = String(name ?? '').trim()
     if (groupName === '') throw new Error('群名不能为空')
@@ -96,7 +107,16 @@ export class GroupService {
     }
     if (resolved.length === 0) throw new Error('群至少要有一个 Bot 成员')
 
-    const group = { id: `group-${randomUUID().slice(0, 8)}`, name: groupName, members: resolved, createdAt: Date.now() }
+    const group = {
+      id: `group-${randomUUID().slice(0, 8)}`,
+      name: groupName,
+      members: resolved,
+      createdAt: Date.now(),
+      // 展示层字段：界面上可改，不影响路由。
+      avatar: typeof avatar === 'string' ? avatar.slice(0, 4) : '',
+      color: colorForName(groupName),
+      tagline: typeof tagline === 'string' ? tagline.slice(0, 20) : '',
+    }
     state.groups.push(group)
     this.store.save(state)
     return group
@@ -109,7 +129,34 @@ export class GroupService {
       name: group.name,
       members: group.members.map(id => this.bots.find(id)?.name ?? id),
       createdAt: group.createdAt,
+      // 展示层字段：老数据没有就按名字补默认值，保证界面永远有头像和颜色。
+      avatar: group.avatar ?? '',
+      color: group.color ?? colorForName(group.name),
+      tagline: group.tagline ?? '',
     }))
+  }
+
+  /**
+   * 改群在界面上的样子：名字 / 头像 / 颜色 / 状态标签。
+   * 只动展示层，不动成员与路由；名字仍要求唯一。
+   */
+  update(key, patch = {}) {
+    const state = this.state()
+    const group = state.groups.find(item => item.id === key || item.name === key)
+    if (group === undefined) throw new Error(`没有这个群：${key}`)
+
+    const nextName = patch.name === undefined ? group.name : String(patch.name).trim()
+    if (nextName === '') throw new Error('名字不能为空')
+    if (nextName.length > 20) throw new Error('名字最多 20 个字')
+    if (nextName !== group.name && state.groups.some(item => item.name === nextName)) {
+      throw new Error(`已存在同名群：${nextName}`)
+    }
+    group.name = nextName
+    if (patch.avatar !== undefined) group.avatar = String(patch.avatar).slice(0, 4)
+    if (patch.color !== undefined && /^#[0-9a-fA-F]{6}$/.test(String(patch.color))) group.color = String(patch.color)
+    if (patch.tagline !== undefined) group.tagline = String(patch.tagline).slice(0, 20)
+    this.store.save(state)
+    return this.list().find(item => item.id === group.id)
   }
 
   /** 按 id 或名字找群。 */
@@ -250,10 +297,40 @@ export class GroupService {
           .filter(task => task.messageId === message.id)
           .map(task => {
             // 队列里的状态是实时的（queued → inflight → delivered → settled/failed）
-            const live = this.queue?.state().queue.find(entry => entry.key === task.key)
+            const snapshot = this.queue?.state()
+            const live = snapshot?.queue.find(entry => entry.key === task.key)
+              ?? snapshot?.history?.find(entry => entry.key === task.key)
             return { bot: this.bots.find(task.targetBotId)?.name ?? task.targetBotId, state: live?.state ?? task.state }
           }),
       }))
     return { group: { id: group.id, name: group.name }, messages }
+  }
+
+  /**
+   * 把某个 Bot 对群里某条消息的回复回填进群历史。
+   *
+   * 只记录、不再路由——回复本身不能再触发别人，否则群内会互相接话形成风暴。
+   * 由队列在回合结束时回调（onGroupReply），不依赖任何轮询。
+   */
+  recordReply({ task, reply }) {
+    const text = String(reply ?? '').trim()
+    if (text === '' || task === undefined) return
+    const state = this.state()
+    const group = state.groups.find(item => item.id === task.groupId)
+    if (group === undefined) return
+    const bot = this.bots.find(task.botId) ?? this.bots.find(task.targetBotId)
+    state.messages.push({
+      id: `msg-${randomUUID().slice(0, 10)}`,
+      groupId: group.id,
+      from: { kind: 'bot', botId: bot?.id ?? task.botId, name: bot?.name ?? String(task.botId ?? 'bot') },
+      text,
+      mentions: [],
+      route: 'reply',
+      hops: (task.hops ?? 0) + 1,
+      traceId: task.traceId,
+      replyTo: task.messageId,
+      createdAt: Date.now(),
+    })
+    this.store.save(state)
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@local/hive-bot",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Hive: long-lived Bot teams for DeepSeek Harness, natively",
   "license": "Apache-2.0",
@@ -36,8 +36,12 @@
   },
   "files": [
     "index.js",
+    "ui.html",
     "src",
     "skills",
+    "delivery",
+    "market",
+    "packs",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
@@ -65,6 +69,7 @@
     "@deepseek-ai/schemastery": "*"
   },
   "scripts": {
-    "test": "node tools/run-all-tests.mjs"
+    "test": "node tools/run-all-tests.mjs",
+    "orig-gate": "node tools/orig-gate.mjs"
   }
 }

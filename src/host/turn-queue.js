@@ -86,6 +86,8 @@ export class TurnQueue {
     this.unreachableMs = options?.unreachableMs ?? UNREACHABLE_MS
     this.agingMs = options?.agingMs ?? AGING_MS
     this.quotaEvery = options?.quotaEvery ?? QUOTA_EVERY
+    /** 群回复回填钩子：({task, reply}) => void；不注册就只走原有投递语义。 */
+    this.onGroupReply = typeof options?.onGroupReply === 'function' ? options.onGroupReply : undefined
     /** true 时低档老化可越过 foreground（会破坏「FG 必须最先」的验收口径） */
     this.allowPriorityInversion = options?.allowPriorityInversion === true
 
@@ -435,6 +437,13 @@ export class TurnQueue {
    */
   enqueue(bot, input) {
     const key = this.keyOf(input.messageId ?? `anon-${Date.now()}`, bot.id)
+    // 空任务不入队：空白消息送到模型只会换回一句空话，白烧一次调用。
+    // 统一返回结构化原因，调用方（面板/工作流/测试）不用靠异常判断。
+    const text = typeof input?.text === 'string' ? input.text.trim() : ''
+    if (text === '') {
+      this.log.warn('拒绝空任务入队：%s（empty-text）', bot.name)
+      return { accepted: false, reason: 'empty-text', code: 'E_EMPTY_TEXT', key }
+    }
     if (this.hasKey(input.messageId, bot.id)) {
       this.log.info('幂等命中，跳过重复入队：%s', key)
       return { accepted: false, reason: 'duplicate', key }
@@ -451,7 +460,7 @@ export class TurnQueue {
       id: `task-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       key,
       botId: bot.id,
-      text: input.text,
+      text,
       traceId: input.traceId,
       messageId: input.messageId,
       groupId: input.groupId,
@@ -608,10 +617,24 @@ export class TurnQueue {
     this.locked.add(bot.id)
     const claimed = this.claimNext(bot)
     if (claimed === undefined) { this.locked.delete(bot.id); return }
+    // 群消息：投递前先登记回复等待者，回合结束时把这一轮 assistant 文本回填进群历史。
+    const wantsGroupReply = claimed.groupId !== undefined
+      && this.onGroupReply !== undefined
+      && typeof this.bots.awaitReply === 'function'
+    if (wantsGroupReply) {
+      this.bots.awaitReply(bot.sessionId, claimed.id)
+        .then(text => {
+          try { this.onGroupReply({ task: claimed, reply: String(text ?? '') }) } catch (error) {
+            this.log.warn('群回复回填失败：%s', String(error?.message ?? error))
+          }
+        })
+        .catch(() => { /* 等待者被摘掉时不回填 */ })
+    }
     try {
 
       const result = await this.bots.deliver(bot, { text: claimed.text, traceId: claimed.traceId })
       if (!result.delivered) {
+        if (wantsGroupReply) this.bots.dropReplyWaiter?.(bot.sessionId, claimed.id)
         claimed.error = result.error
         if (claimed.attempts >= MAX_ATTEMPTS) {
           claimed.state = TaskState.DISCARDED
@@ -628,6 +651,7 @@ export class TurnQueue {
         if (claimed.state === TaskState.DISCARDED) this.splitBack(claimed, bot)
       }
     } catch (error) {
+      if (wantsGroupReply) this.bots.dropReplyWaiter?.(bot.sessionId, claimed.id)
       claimed.error = String(error)
       claimed.state = claimed.attempts >= MAX_ATTEMPTS ? TaskState.DISCARDED : TaskState.QUEUED
     } finally {
