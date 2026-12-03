@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4A4E69"/>
+      <stop offset="1" stop-color="#2B2D42"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.55">
+      <stop offset="0" stop-color="#C77DFF" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#C77DFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="#F3EEFB"/>
+  <circle cx="128" cy="128" r="96" fill="url(#glow)"/>
+  <!-- 尾巴 -->
+  <path d="M198 122c18-10 30-10 38-2-10 10-24 16-40 18z" fill="#2B2D42"/>
+  <!-- 背鳍 -->
+  <path d="M118 82c6-16 16-24 28-24-4 12-4 22 0 30z" fill="#2B2D42"/>
+  <!-- 身体 -->
+  <ellipse cx="118" cy="140" rx="76" ry="56" fill="url(#dark)"/>
+  <!-- 肚子微光 -->
+  <path d="M60 158c16 16 40 22 62 20 20-2 36-10 46-22-22 8-70 12-108 2z" fill="#6C6F8A" opacity="0.35"/>
+  <!-- 侧鳍 -->
+  <path d="M78 164c-12 10-18 22-18 34 12-4 22-12 28-24z" fill="#2B2D42"/>
+  <!-- 眼睛：大而软 -->
+  <ellipse cx="96" cy="132" rx="16" ry="18" fill="#0E0F14"/>
+  <ellipse cx="144" cy="132" rx="16" ry="18" fill="#0E0F14"/>
+  <circle cx="96" cy="132" r="9" fill="#C77DFF"/>
+  <circle cx="144" cy="132" r="9" fill="#C77DFF"/>
+  <circle cx="101" cy="126" r="4.5" fill="#fff"/>
+  <circle cx="149" cy="126" r="4.5" fill="#fff"/>
+  <circle cx="92" cy="138" r="2.5" fill="#fff" opacity="0.8"/>
+  <circle cx="140" cy="138" r="2.5" fill="#fff" opacity="0.8"/>
+  <!-- 小嘴 + 一颗小牙 -->
+  <path d="M108 160c6 7 20 7 26 0" fill="none" stroke="#0E0F14" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M134 160l4 7 4-7z" fill="#fff"/>
+  <!-- 额头 ∞ -->
+  <path d="M118 104c-6-8-16-6-16 2s10 10 16 2c6-8 16-6 16 2s-10 10-16-2z" fill="none" stroke="#E056FD" stroke-width="4" stroke-linecap="round" opacity="0.95"/>
+  <!-- 腮红 -->
+  <circle cx="74" cy="152" r="7" fill="#FF8FB1" opacity="0.35"/>
+  <circle cx="166" cy="152" r="7" fill="#FF8FB1" opacity="0.35"/>
+</svg>
