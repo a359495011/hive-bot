@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect width="256" height="256" rx="56" fill="#EAF6FE"/>
+  <!-- 水柱 -->
+  <path d="M118 58c-2-10 2-18 8-24 2 8 0 16-4 24z" fill="#7FC4EE"/>
+  <circle cx="112" cy="52" r="4" fill="#7FC4EE"/>
+  <circle cx="126" cy="44" r="3" fill="#7FC4EE"/>
+  <!-- 圆身俯冲 -->
+  <ellipse cx="124" cy="146" rx="72" ry="56" fill="#2B7FD4"/>
+  <path d="M56 160c16 16 42 24 70 24 28 0 52-8 68-22-18 18-44 26-70 26-28 0-54-10-68-28z" fill="#A8D8F5"/>
+  <!-- 小背鳍 -->
+  <path d="M120 92c4-12 12-18 22-18-4 8-4 14 0 20z" fill="#2B7FD4"/>
+  <!-- 尾 -->
+  <path d="M192 150c16 2 28 10 32 20-14 4-26 0-36-8z" fill="#2B7FD4"/>
+  <!-- 胸鳍 -->
+  <path d="M92 176c-8 12-18 18-28 18 4-10 6-18 4-26z" fill="#2B7FD4"/>
+  <!-- 眼 -->
+  <circle cx="102" cy="136" r="6" fill="#0E2A3A"/>
+  <circle cx="150" cy="136" r="6" fill="#0E2A3A"/>
+  <!-- 嘴 -->
+  <path d="M114 162c6 5 16 5 22 0" fill="none" stroke="#0E2A3A" stroke-width="4" stroke-linecap="round"/>
+</svg>

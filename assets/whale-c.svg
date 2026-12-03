@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect width="256" height="256" rx="56" fill="#EAF6FE"/>
+  <!-- 胖身体 -->
+  <ellipse cx="116" cy="148" rx="80" ry="58" fill="#2B7FD4"/>
+  <!-- 腹部 -->
+  <ellipse cx="116" cy="172" rx="58" ry="30" fill="#A8D8F5"/>
+  <!-- 尾：小叉 -->
+  <path d="M192 136c14-8 24-8 32-2-8 8-18 12-30 12z" fill="#2B7FD4"/>
+  <!-- 侧鳍 -->
+  <path d="M64 176c-10 8-16 18-16 28 10-4 18-10 24-20z" fill="#2B7FD4"/>
+  <!-- 眼 -->
+  <circle cx="92" cy="136" r="7" fill="#0E2A3A"/>
+  <circle cx="140" cy="136" r="7" fill="#0E2A3A"/>
+  <!-- 嘴 -->
+  <path d="M106 162c6 6 18 6 24 0" fill="none" stroke="#0E2A3A" stroke-width="4.5" stroke-linecap="round"/>
+</svg>
