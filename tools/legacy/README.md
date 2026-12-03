@@ -4,6 +4,6 @@
 
 | 文件 | 为什么停用 |
 |---|---|
-| `restart-all.ps1` | 会杀掉**所有** DeepSeek Harness 实例（含正在跑当前会话的那个），属于自杀式重启；现在统一用 `tools/restart-hive.ps1`（带重试与启动确认）。 |
+| ~~`restart-all.ps1`~~ | **已于 2026-12-03 删除**（零引用 + 自杀式危险）。教训保留：它会杀掉**所有** DeepSeek Harness 实例（含正在跑当前会话的那个）；现在统一用 `tools/restart-hive.ps1`（带重试与启动确认）。恢复看 git 历史。 |
 
 归档时间：2026-12-03。
