@@ -137,6 +137,12 @@ export class TurnQueue {
   /** 7. 重启扫描：queued / inflight → 移入独立的 orphans 池（不裁剪、不丢）。 */
   restore() {
     const state = this.state()
+    // workId 回填：旧任务没有就按原 id/key 派生一个稳定 id，保证重启后仍可对账。
+    for (const task of [...state.queue, ...state.history, ...state.orphans]) {
+      if (task.workId !== undefined) continue
+      const seed = String(task.id ?? task.key ?? Math.random().toString(36).slice(2)).replace(/[^a-zA-Z0-9]/g, '')
+      task.workId = `work-${seed.slice(-8) || Math.random().toString(36).slice(2, 10)}`
+    }
     // 历史兼容：旧版本把 orphan 原地留在 queue 里，这里一并搬进独立池
     const legacy = state.queue.filter(task => task.state === TaskState.ORPHAN)
     if (legacy.length > 0) {
@@ -157,6 +163,7 @@ export class TurnQueue {
     state.queue = state.queue.filter(task => !ids.has(task.id))
     for (const task of leftovers) {
       task.state = TaskState.ORPHAN
+      task.needsVerification = true   // 重启残留：状态未知，先标待核实，不谎报完成
       task.error = 'orphan: 宿主在投递完成前退出'
       task.orphanedAt = Date.now()
       state.orphans.push(task)
