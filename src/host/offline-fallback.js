@@ -13,8 +13,8 @@
  * @module @local/hive-bot/host/offline-fallback
  */
 
-/** 未命中时的固定话术（不承诺、不猜测）。 */
-export const CANNED_REPLY = '我这边暂时连不上，您的问题我记下了，确认后回复您。'
+/** 未命中时的固定话术（不承诺、不猜测，也不谎报"网络状态"）。 */
+export const CANNED_REPLY = '这个问题我需要确认一下，稍后回复您。'
 
 /** 关键词切分：中文按 2 字滑窗，英文按单词。 */
 export function tokenize(text) {

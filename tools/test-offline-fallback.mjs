@@ -35,11 +35,13 @@ const rulesOk = entries.length === 1 && entries[0].a.includes('起球')
 console.log('\n=== 4) Bot 空回复 → 走兜底（集成）===')
 const home = mkdtempSync(join(tmpdir(), 'hive-offline-'))
 const log = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
+let createCount = 0
 const ctx = {
   on: () => () => {},
   logger: () => log,
   agents: {
     create: async ({ sessionId, setup }) => {
+      createCount += 1
       const agentCtx = { systemPrompt: { section: () => () => {} }, tools: { register: () => () => {} } }
       setup?.(agentCtx)
       // 关键：followup 不产生任何 assistant 文本，whenIdle 立刻完成 → 模拟"模型没回"
@@ -61,8 +63,10 @@ console.log('命中：reply=' + r1.reply + '  offline=' + r1.offline + '  reason
 const r2 = await bots.send({ botId: '客服', text: '你们公司在哪个城市', timeoutMs: 5000 })
 console.log('未命中：reply=' + r2.reply + '  offline=' + r2.offline)
 const sendOk = r1.offline === true && r1.reply === faq[0].a && r2.offline === true && r2.reply === CANNED_REPLY
+console.log('会话重建次数（应 ≥1，说明空回复触发了重试）: ' + (createCount - 1))
+const retryOk = createCount >= 2
 
 rmSync(home, { recursive: true, force: true })
-const ok = hitOk && missOk && rulesOk && sendOk
+const ok = hitOk && missOk && rulesOk && sendOk && retryOk
 console.log('\n结论: ' + (ok ? '✅ 四条断言全过（命中/兜底话术/规则映射/集成空回复）' : `❌ 失败 hit=${hitOk} miss=${missOk} rules=${rulesOk} send=${sendOk}`))
 process.exit(ok ? 0 : 1)

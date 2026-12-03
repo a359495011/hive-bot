@@ -432,6 +432,26 @@ export class BotManager {
       return undefined
     }
   }
+  /**
+   * 会话坏了（回合 settled 但零回复）：丢掉旧会话，下次由 ensureLive 重开一个。
+   * 这是"假绿"的解药：settled 不等于成功，空回复要当成可疑。
+   * @param {object} bot
+   */
+  async resetSession(bot) {
+    const handle = this.live.get(bot.id)
+    if (handle !== undefined) {
+      try { await handle.dispose() } catch { /* 拆会话失败也要继续重置 */ }
+      this.live.delete(bot.id)
+    }
+    this.personaDisposers.get(bot.id)?.()
+    this.personaDisposers.delete(bot.id)
+    bot.sessionId = `session-${randomUUID()}`
+    bot.updatedAt = Date.now()
+    this.sessionIds = undefined
+    this.store.save(this.state)
+    this.log?.warn?.('已重建会话：%s → %s', bot.name, bot.sessionId)
+  }
+
   /** 接上队列：单聊走「入队 + 等终态」，不再直接 followup。 */
   attachQueue(queue) {
     this.queue = queue
@@ -501,6 +521,13 @@ export class BotManager {
     bot.updatedAt = Date.now()
     this.store.save(this.state)
 
+    // 假绿解药：settled 但零回复 = 可疑，重建会话重试一次（只重试一次，避免打转）
+    if (outcome.state === 'settled' && String(replyText).trim() === '' && input.__retried !== true) {
+      this.log?.warn?.('Bot「%s」回合空回复，重建会话后重试一次', bot.name)
+      await this.resetSession(bot)
+      return this.send({ ...input, __retried: true })
+    }
+
     // 断网兜底：模型没回（回合空回复或任务失败）时，用本地 FAQ 给一句能答的话，
     // 命中不了就给固定话术——绝不沉默、绝不编造。
     let reply = replyText
@@ -556,7 +583,7 @@ export class BotManager {
   }
 
   /** 无队列时的直投路径（保留给早期调试）。 */
-  async sendDirect(bot, text, timeoutMs) {
+  async sendDirect(bot, text, timeoutMs, retried = false) {
     const handle = await this.ensureLive(bot)
     const agent = handle.agent
     this.buffers.set(bot.sessionId, [])
@@ -576,6 +603,14 @@ export class BotManager {
     const parts = this.buffers.get(bot.sessionId) ?? []
     bot.updatedAt = Date.now()
     this.store.save(this.state)
+
+    // 直投路径同样处理"settled 但零回复"：重建会话重试一次
+    const directText = parts.join('\n\n').trim()
+    if (raced === 'idle' && directText === '' && retried !== true) {
+      this.log?.warn?.('Bot「%s」直投回合空回复，重建会话后重试一次', bot.name)
+      await this.resetSession(bot)
+      return this.sendDirect(bot, text, timeoutMs, true)
+    }
 
     let reply = parts.join('\n\n').trim()
     let offline = false
