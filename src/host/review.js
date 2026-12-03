@@ -28,6 +28,26 @@ export class ReviewError extends Error {
 }
 
 /**
+ * 从审批节点与上游产出里收集证据。纯函数，不做判断，只如实报告「知不知道」。
+ *
+ * - actionKnown：节点有 prompt（或本身就是 approval 节点，动作即「批准」）
+ * - targetKnown：审批节点无目标；其余节点必须给出存在的 bot
+ * - contextComplete：上游产出全部非空（没有上游也算完整）
+ * - policyAllows：node.policy 明确写了 routine-auto / auto
+ */
+export function evidenceForApproval({ node, botExists, upstreamOutputs = [] } = {}) {
+  const prompt = typeof node?.prompt === 'string' ? node.prompt.trim() : ''
+  const isApproval = node?.type === 'approval'
+  const outputs = Array.isArray(upstreamOutputs) ? upstreamOutputs : []
+  return {
+    actionKnown: isApproval || prompt !== '',
+    targetKnown: isApproval ? true : (typeof node?.bot === 'string' && node.bot !== '' && botExists === true),
+    contextComplete: outputs.every(item => typeof item === 'string' && item.trim() !== ''),
+    policyAllows: node?.policy === 'routine-auto' || node?.policy === 'auto',
+  }
+}
+
+/**
  * @param {{ actionKnown?: boolean, targetKnown?: boolean, contextComplete?: boolean, policyAllows?: boolean, timedOut?: boolean }} input
  * @returns {{ verdict: string, needsHuman: boolean, reason: string }}
  */
