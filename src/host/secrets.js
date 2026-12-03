@@ -13,6 +13,22 @@ import { randomUUID } from 'node:crypto'
 
 const MIN_VALUE = 6
 
+/**
+ * 作用域判定（纯函数）：
+ * - 密钥 scope 为空 = 团队共享，人人可用；
+ * - scope 非空 = 只有列出的 Bot 名可用；
+ * - Bot 自己若配了 allowedSecrets，还必须包含该名字（双重门）。
+ */
+export function canUseSecret({ botName, botAllowed, secret }) {
+  const name = String(botName ?? '')
+  if (secret === undefined) return false
+  const scope = Array.isArray(secret.scope) ? secret.scope : []
+  if (scope.length > 0 && !scope.includes(name)) return false
+  const allowed = Array.isArray(botAllowed) ? botAllowed : []
+  if (allowed.length > 0 && !allowed.includes(secret.name)) return false
+  return true
+}
+
 export class SecretStore {
   constructor(root) {
     this.file = join(root, 'secrets.json')

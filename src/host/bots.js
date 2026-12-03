@@ -184,6 +184,9 @@ export class BotManager {
     if (patch.allowedData !== undefined) {
       bot.allowedData = Array.isArray(patch.allowedData) ? patch.allowedData.map(String) : []
     }
+    if (patch.allowedSecrets !== undefined) {
+      bot.allowedSecrets = Array.isArray(patch.allowedSecrets) ? patch.allowedSecrets.map(String) : []
+    }
     if (patch.tags !== undefined) {
       bot.tags = [...new Set(patch.tags.map(tag => String(tag).trim()).filter(Boolean))]
     }
@@ -224,6 +227,7 @@ export class BotManager {
       ...workbookPath === '' ? {} : { workbookPath },
       allowedTools: Array.isArray(input.allowedTools) ? input.allowedTools.map(String) : [],
       allowedData: Array.isArray(input.allowedData) ? input.allowedData.map(String) : [],
+      allowedSecrets: Array.isArray(input.allowedSecrets) ? input.allowedSecrets.map(String) : [],
       model: {
         ...this.defaults.model,
         ...input.provider !== undefined ? { provider: input.provider } : {},
