@@ -1273,8 +1273,14 @@ export function apply(ctx, config = {}) {
       fromBot: { type: 'string', description: '以某个 Bot 的身份发言（省略则是人发的）。' },
       kind: {
         type: 'string',
-        description: 'visible=只记账不唤醒（正文 @ 不投递）；省略=旧行为按 @ 投递。协议 v2 的 call/result 后续接入。',
+        description: 'visible=只记账不唤醒；call=显式委派（必须给 to）；result=回调用者（必须给 to 与 callId）；省略=旧行为按 @ 投递。',
       },
+      to: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'call/result 的收件人（群内成员名）。正文 @ 不参与 call/result 路由。',
+      },
+      callId: { type: 'string', description: 'call 的标识；result 必须带同一个 callId 才能结算。' },
       priority: {
         type: 'string',
         description: '投递优先级：foreground / interactive（默认）/ background。低档任务靠配额与老化防饿死。',
