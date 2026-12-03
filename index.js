@@ -849,6 +849,25 @@ export function apply(ctx, config = {}) {
                   ok: true, scope, bot: bot?.name ?? '', entries: memory.read(scope, bot?.id),
                 })
               }
+              if (url.pathname.startsWith('/hive/assets/')) {
+                const name = url.pathname.slice('/hive/assets/'.length)
+                if (!/^[A-Za-z0-9._-]+$/.test(name) || name.includes('..')) {
+                  return panelReply(res, 400, { ok: false, message: '非法资源名' })
+                }
+                const dot = name.lastIndexOf('.')
+                const ext = dot < 0 ? '' : name.slice(dot).toLowerCase()
+                const type = ext === '.png' ? 'image/png'
+                  : ext === '.svg' ? 'image/svg+xml'
+                    : (ext === '.jpg' || ext === '.jpeg') ? 'image/jpeg' : ''
+                if (type === '') return panelReply(res, 404, { ok: false, message: '不支持的资源类型' })
+                try {
+                  const data = readFileSync(join(pluginRoot, 'assets', name))
+                  res.writeHead(200, { 'content-type': type, 'cache-control': 'public, max-age=86400' })
+                  return res.end(data)
+                } catch {
+                  return panelReply(res, 404, { ok: false, message: '资源不存在' })
+                }
+              }
               if (url.pathname === '/hive/ui') {
                 try {
                   const page = readFileSync(join(pluginRoot, 'ui.html'))
