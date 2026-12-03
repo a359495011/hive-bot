@@ -324,10 +324,20 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'layout'],
       apply(ctx) {
-        // 样式注入：CSS 常量此前只定义未使用，导致面板裸文字。
+        // 样式注入：CSS 此前只定义未使用，导致面板裸文字。
+        // 同时把选择器全部限定在 .hy-root 下，避免污染宿主侧栏（对齐 ds-bot 的 scaleCss 做法）。
+        const scopeCss = css => css.replace(/([^{}]+)\{/g, (whole, selector) => {
+          const sel = selector.trim()
+          if (sel === '' || sel.startsWith('@') || sel.startsWith('from') || sel.startsWith('to') || /^\d+%$/.test(sel)) return whole
+          const scoped = sel.split(',').map(part => {
+            const one = part.trim()
+            return one.startsWith('.hy-root') ? one : `.hy-root ${one}`
+          }).join(',')
+          return `${scoped}{`
+        })
         const styleTag = document.createElement('style')
         styleTag.setAttribute('data-hive-bot', '')
-        styleTag.textContent = CSS
+        styleTag.textContent = scopeCss(CSS)
         document.head.appendChild(styleTag)
         if (typeof ctx.effect === 'function') ctx.effect(() => () => styleTag.remove())
         ctx.slots.inject('main', () => ctx.slots.register({
