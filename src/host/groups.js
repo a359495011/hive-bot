@@ -252,6 +252,8 @@ export class GroupService {
           groupId: group.id,
           hops: message.hops,
           ...message.priority === undefined ? {} : { priority: message.priority },
+          // 回信地址：人发的回群里，Bot 委派的回调用者（v1 只记录，投递层暂不区分）。
+          returnAddress: fromBot === undefined ? `room:${group.id}` : `bot:${fromBot.id}`,
         })
       } else {
         const relayed = await this.bots.deliver(bot, { text: body, traceId: message.traceId })
@@ -326,6 +328,7 @@ export class GroupService {
       text,
       mentions: [],
       route: 'reply',
+      to: task.returnAddress === undefined ? `room:${group.id}` : String(task.returnAddress),
       hops: (task.hops ?? 0) + 1,
       traceId: task.traceId,
       replyTo: task.messageId,
