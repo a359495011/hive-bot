@@ -582,7 +582,7 @@ export class WorkflowRunner {
    * 主公审批：通过则继续，驳回则终止整单。
    * 只接受 awaiting-approval 状态的节点。
    */
-  approve(runId, nodeId, decision, note) {
+  approve(runId, nodeId, decision, note, by = '主人') {
     const run = this.runOf(runId)
     if (run === undefined) throw new Error(`没有这次运行：${runId}`)
     const node = run.nodes[nodeId]
@@ -591,6 +591,9 @@ export class WorkflowRunner {
 
     node.approvalDecision = decision === 'pass' ? 'pass' : 'reject'
     node.approvalNote = note === undefined ? '' : String(note)
+    // 审批三要素：谁、何时、为什么（note 即理由）
+    node.approvalBy = String(by ?? '主人').slice(0, 40)
+    node.approvalAt = Date.now()
     node.endedAt = Date.now()
 
     if (node.approvalDecision === 'pass') {
