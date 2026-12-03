@@ -19,6 +19,7 @@
 import { dirname } from 'node:path'
 import { parseYaml } from './workflow-yaml.js'
 import { writeRunReport } from './run-report.js'
+import { evidenceForApproval, reviewApproval, Verdict } from './review.js'
 
 /** 节点状态。 */
 export const NodeState = {
@@ -720,12 +721,29 @@ export class WorkflowRunner {
   startNode(run, node) {
     if (run.state !== RunState.RUNNING) return false
 
-    // 审批节点：不派给 Bot，直接挂起等人
+    // 审批节点：先自动复核；证据齐全且策略允许才自动过，否则照旧等人。
     if (node.type === 'approval') {
+      const upstream = Object.values(run.nodes)
+        .filter(other => Array.isArray(node.after) && node.after.includes(other.id))
+        .map(other => String(other.output ?? ''))
+      const evidence = evidenceForApproval({ node, botExists: true, upstreamOutputs: upstream })
+      const review = reviewApproval(evidence)
+      node.review = { at: Date.now(), ...review }
+      if (review.verdict === Verdict.ALLOWED) {
+        node.approvalDecision = 'pass'
+        node.approvalNote = `auto: ${review.reason}`
+        node.approvalBy = 'auto-review'
+        node.approvalAt = Date.now()
+        node.decidedBy = { kind: 'rule', id: 'auto-review', name: '自动复核' }
+        node.state = NodeState.SETTLED
+        node.output = `自动复核通过：${review.reason}`
+        this.log.info('工作流自动复核通过：%s/%s', run.name, node.id)
+        return true
+      }
       node.state = NodeState.AWAITING
       node.awaitingSince = Date.now()
       node.deadline = Date.now() + (node.approvalTimeoutMs ?? 12 * 3600 * 1000)
-      this.log.info('工作流等待审批：%s/%s', run.name, node.id)
+      this.log.info('工作流等待审批：%s/%s（%s）', run.name, node.id, review.reason)
       return true
     }
 
