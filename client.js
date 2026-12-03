@@ -150,7 +150,7 @@ window.__ModuleLoader__.load({
         ]),
         h('div', { key: 'chat', className: 'hy-chat', ref: boxRef }, [
           messages.length === 0 ? h('div', { key: 'welcome', className: 'hy-welcome' }, [
-            h('div', { key: 'big', className: 'big' }, '🐝'),
+            h('img', { key: 'big', className: 'big', src: '/hive/assets/avatar-whale-final.png', alt: '合衍主脑', style: { width: '76px', height: '76px', borderRadius: '18px' } }),
             h('h2', { key: 'h' }, '合衍主脑已就位'),
             h('p', { key: 'p' }, subtitle),
             quick.length === 0 ? null : h('div', { key: 'chips', className: 'hy-chips' }, quick.map(item =>
