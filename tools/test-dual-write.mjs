@@ -20,7 +20,9 @@ groups.create({ name: '测试群', members: ['甲', '乙'], protocol: 'legacy' }
 await groups.post({ group: '测试群', text: '人说话' })
 assert.ok(events.some(item => item.event.type === 'message'))
 assert.ok(events.some(item => item.event.type === 'delivery'))
-console.log('✅ 双写：消息 + 投递各一条事件')
+const dlv = state.deliveries.at(-1)
+assert.ok(dlv.lastDeliveredSeq > 0, '投递任务应带 lastDeliveredSeq')
+console.log('✅ 双写：消息 + 投递各一条事件（游标已写）')
 
 const before = events.length
 await groups.post({ group: '测试群', text: '只发言', fromBot: '甲', kind: 'visible' })

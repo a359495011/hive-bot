@@ -345,12 +345,14 @@ export class GroupService {
     // 双写：消息与每条投递各记一条事件；账本失败不影响群聊。
     this.writeLedger(group.id, { type: 'message', ...message })
     for (const task of deliveries) {
-      this.writeLedger(group.id, {
+      const record = this.writeLedger(group.id, {
         type: 'delivery', messageId: message.id,
         workId: task.workId,
         bot: this.bots.find(task.targetBotId)?.name ?? task.targetBotId,
         state: task.state,
       })
+      // 游标：投递到账本的 seq 就是该 work 的「已投递位」。
+      if (record !== undefined && task !== undefined) task.lastDeliveredSeq = record.seq
     }
     return { message, deliveries }
   }
@@ -416,11 +418,12 @@ export class GroupService {
     return { group: { id: group.id, name: group.name }, messages }
   }
 
-  /** 双写账本：没配或失败都不影响群聊。 */
+  /** 双写账本：没配或失败都不影响群聊；返回写入事件（含 seq）供游标使用。 */
   writeLedger(groupId, event) {
-    if (this.ledger === undefined) return
-    try { this.ledger.append(groupId, event) } catch (error) {
+    if (this.ledger === undefined) return undefined
+    try { return this.ledger.append(groupId, event) } catch (error) {
       this.log?.warn?.('账本写入失败：%s', String(error?.message ?? error))
+      return undefined
     }
   }
 

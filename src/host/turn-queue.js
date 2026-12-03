@@ -994,6 +994,7 @@ export class TurnQueue {
     let changed = false
     for (const task of list) {
       if (task.state !== TaskState.DELIVERED) continue
+      task.lastConsumedSeq = task.lastDeliveredSeq ?? task.lastConsumedSeq
       this.transition(task, TaskState.SETTLED)
       task.settledAt = Date.now()
       this.releaseClaim(task, 'settled')
