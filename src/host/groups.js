@@ -178,6 +178,7 @@ export class GroupService {
    */
   async post(input) {
     const state = this.state()
+    this.trimState()   // 有账本时先裁热视图，再写新消息
     const group = this.find(input.group)
     if (group === undefined) throw new Error(`没有这个群：${input.group}`)
     const text = String(input.text ?? '').trim()
@@ -422,6 +423,27 @@ export class GroupService {
   }
 
   /**
+   * 热视图裁剪：每群只留最近 60 条。
+   * 只在有账本时裁——没账本裁了就真丢数据。
+   */
+  trimState(limit = 60) {
+    if (this.ledger === undefined) return 0
+    const state = this.state()
+    if (!Array.isArray(state.messages)) return 0
+    const byGroup = new Map()
+    for (const message of state.messages) {
+      const list = byGroup.get(message.groupId) ?? []
+      list.push(message)
+      byGroup.set(message.groupId, list)
+    }
+    const kept = []
+    for (const list of byGroup.values()) kept.push(...list.slice(-limit))
+    const removed = state.messages.length - kept.length
+    if (removed > 0) state.messages = kept.sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))
+    return removed
+  }
+
+  /**
    * 把某个 Bot 对群里某条消息的回复回填进群历史。
    *
    * 只记录、不再路由——回复本身不能再触发别人，否则群内会互相接话形成风暴。
@@ -431,6 +453,7 @@ export class GroupService {
     const text = String(reply ?? '').trim()
     if (text === '' || task === undefined) return
     const state = this.state()
+    this.trimState()
     const group = state.groups.find(item => item.id === task.groupId)
     if (group === undefined) return
     const bot = this.bots.find(task.botId) ?? this.bots.find(task.targetBotId)
