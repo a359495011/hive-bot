@@ -1206,6 +1206,39 @@ export function apply(ctx, config = {}) {
   }))
 
   ctx.tools.register(defineTool({
+    name: 'hive_knowledge_distill',
+    description: `${brand} 知识蒸馏：把多条冗长的历史规则提炼成一条高密度规则，并把旧规则软废弃（不删除、可反查）。用于「复盘 / 总结」，或同一问题的经验累积到 3 条以上时。`,
+    parameters: {
+      industry: { type: 'string', required: true, description: '行业/领域标签。' },
+      scene: { type: 'string', required: true, description: '场景标签。' },
+      hookPattern: { type: 'string', required: true, description: '提炼后的高密度规则或话术（只写一条，越具体越好）。' },
+      owner: { type: 'string', description: '归属人 / 岗位。' },
+      fromRuleIds: { type: 'array', items: { type: 'string' }, description: '被提炼的旧规则 id；这些规则会被标记 supersededBy，不再参与检索。' },
+      note: { type: 'string', description: '复盘备注：为什么合并、合并后少了什么。' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ok: { type: 'boolean', required: true },
+          id: { type: 'string', required: true },
+          superseded: { type: 'array', required: true, items: { type: 'string' } },
+          remaining: { type: 'number', required: true },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: `蒸馏完成：${value.id}；废弃 ${value.superseded.length} 条；现存有效 ${value.remaining} 条`,
+      }],
+    },
+    async execute(args) {
+      const result = knowledge.distill(args ?? {})
+      return { ok: true, id: result.id, superseded: result.superseded, remaining: result.remaining }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
     name: 'hive_knowledge_trace',
     description: `${brand} 知识反查：由规则 id 反查它的来源运行与产出节点。返回 not_found / empty_provenance / 正常三种。`,
     parameters: {

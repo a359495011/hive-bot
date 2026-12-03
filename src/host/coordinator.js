@@ -37,6 +37,9 @@ export const COORDINATOR_TOOLS = [
   'hive_workflow_list',
   'hive_knowledge_retrieve',
   'hive_knowledge_sink',
+  'hive_knowledge_distill',
+  'hive_knowledge_promote',
+  'hive_knowledge_trace',
   'hive_queue_status',
   'hive_message',
 ]

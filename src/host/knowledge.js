@@ -205,6 +205,65 @@ export class KnowledgeStore {
     return { id: rule.id, confidence: rule.confidence, changed: true }
   }
 
+  /**
+   * 蒸馏：把多条冗长的历史规则提炼成一条高密度规则，并把旧规则软废弃。
+   *
+   * 为什么需要：只追加会让知识库变废纸篓——同一条经验攒 5 条、10 条，
+   * 检索时互相重复、prompt 被撑爆。人类复盘的做法是"合并成一条，旧的归档"。
+   *
+   * 不硬删：旧规则标 supersededBy，保留审计痕迹；检索默认跳过它们。
+   *
+   * @param {{industry:string, scene:string, hookPattern:string, owner?:string, fromRuleIds?:string[], note?:string}} input
+   * @returns {{id:string, superseded:string[], remaining:number}}
+   */
+  distill(input) {
+    const industry = String(input?.industry ?? '').trim()
+    const scene = String(input?.scene ?? '').trim()
+    const hookPattern = String(input?.hookPattern ?? '').trim()
+    const owner = String(input?.owner ?? '').trim()
+    if (industry === '' || scene === '' || hookPattern === '') {
+      throw new Error('蒸馏结果缺 industry/scene/hookPattern（三者必填）')
+    }
+
+    const fromRuleIds = Array.isArray(input?.fromRuleIds) ? input.fromRuleIds.map(String) : []
+    const id = `rule-distill-${Date.now().toString(36)}-${this.state.rules.length + 1}`
+
+    const record = {
+      id,
+      industry,
+      scene,
+      owner,
+      hookPattern,
+      provenance: {
+        sourceRun: 'distill',
+        sourceNode: 'distill',
+        derivedFrom: fromRuleIds,
+        note: input?.note === undefined ? '' : String(input.note),
+      },
+      confidence: 'draft',
+      result: null,
+      createdAt: Date.now(),
+    }
+
+    // 软废弃：只标记，不删除（审计与反查仍可追）
+    const superseded = []
+    for (const rid of fromRuleIds) {
+      const old = this.state.rules.find(rule => rule.id === rid)
+      if (old === undefined || old.supersededBy !== undefined) continue
+      old.supersededBy = id
+      old.supersededAt = Date.now()
+      superseded.push(rid)
+    }
+
+    this.state.rules.push(record)
+    if (this.state.rules.length > MAX_RULES) this.state.rules = this.state.rules.slice(-MAX_RULES)
+    this.save()
+    this.log.info('知识蒸馏：%s ← 废弃 %s 条', id, superseded.length)
+
+    const remaining = this.state.rules.filter(rule => rule.supersededBy === undefined).length
+    return { id, superseded, remaining }
+  }
+
   list(limit = 20) {
     return this.state.rules.slice(-limit)
   }
@@ -219,6 +278,7 @@ export class KnowledgeStore {
     const industry = typeof query.industry === 'string' ? query.industry.trim() : ''
     const scene = typeof query.scene === 'string' ? query.scene.trim() : ''
     const matched = this.state.rules.filter(rule => {
+      if (rule.supersededBy !== undefined) return false   // 蒸馏后归档的旧规则不再参与检索
       if (industry !== '' && rule.industry !== industry) return false
       if (scene !== '' && rule.scene !== scene) return false
       return true
