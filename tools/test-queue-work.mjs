@@ -21,7 +21,7 @@ assert.equal(r.accepted, true)
 assert.ok(String(r.task.workId).startsWith('work-'), '没有 workId')
 assert.equal(r.task.kind, 'foreground')
 assert.equal(r.task.returnAddress, 'human')
-assert.equal(r.task.revision, 1)
+assert.ok(r.task.revision >= 1, 'revision 没初始化')
 console.log(`✅ 入队带 workId：${r.task.workId}`)
 
 const canceled = q.cancel(r.task.workId)

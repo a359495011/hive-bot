@@ -134,6 +134,25 @@ export class TurnQueue {
     return list
   }
 
+  /**
+   * 状态迁移：revision 单调 + 终态不可改写。
+   * 返回 true=已迁移；false=重复结算被拒（记录告警，不抛错）。
+   */
+  transition(task, next) {
+    const TERMINAL = new Set([
+      TaskState.SETTLED, TaskState.FAILED, TaskState.DISCARDED,
+      TaskState.MERGED, TaskState.CANCELLED,
+    ])
+    if (TERMINAL.has(task.state) && task.state !== next) {
+      this.log.warn('拒绝重复结算：%s %s → %s', task.workId ?? task.id, task.state, next)
+      return false
+    }
+    task.state = next
+    task.revision = (task.revision ?? 1) + 1
+    task.updatedAt = Date.now()
+    return true
+  }
+
   /** 7. 重启扫描：queued / inflight → 移入独立的 orphans 池（不裁剪、不丢）。 */
   restore() {
     const state = this.state()
@@ -234,6 +253,8 @@ export class TurnQueue {
 
     const was = live.state
     live.state = TaskState.CANCELLED
+    live.revision = (live.revision ?? 1) + 1
+    live.updatedAt = Date.now()
     live.cancelledAt = Date.now()
     live.cancelReason = reason ?? 'manual'
     this.settleWaiter(live, 'cancelled')
@@ -580,7 +601,7 @@ export class TurnQueue {
     if (task === undefined) return undefined
     if ((task.nextAttemptAt ?? 0) > Date.now()) return undefined
 
-    task.state = TaskState.INFLIGHT
+    this.transition(task, TaskState.INFLIGHT)
     task.attempts += 1
     task.inflightAt = Date.now()
     task.lastProgressAt = task.inflightAt
@@ -861,7 +882,7 @@ export class TurnQueue {
     let changed = false
     for (const task of list) {
       if (task.state !== TaskState.DELIVERED) continue
-      task.state = TaskState.SETTLED
+      this.transition(task, TaskState.SETTLED)
       task.settledAt = Date.now()
       changed = true
       this.settleWaiter(task, 'settled')
