@@ -418,6 +418,23 @@ export class GroupService {
     return { group: { id: group.id, name: group.name }, messages }
   }
 
+  /**
+   * 护栏 7：某条 work 尚未消费的投递。
+   * 口径：账本里 type=delivery、workId 匹配、seq > lastConsumedSeq。
+   * 没有账本就返回空——回退旧 orphan 逻辑，不阻塞重启。
+   */
+  unconsumedFor({ workId, groupId, lastConsumedSeq = 0 } = {}) {
+    if (this.ledger === undefined || groupId === undefined || workId === undefined) return []
+    const events = this.ledger.readAll(groupId)
+    const textOf = new Map()
+    for (const event of events) {
+      if (event.type === 'message') textOf.set(event.id, event.text ?? '')
+    }
+    return events
+      .filter(event => event.type === 'delivery' && event.workId === workId && event.seq > lastConsumedSeq)
+      .map(event => ({ ...event, text: textOf.get(event.messageId) ?? '' }))
+  }
+
   /** 双写账本：没配或失败都不影响群聊；返回写入事件（含 seq）供游标使用。 */
   writeLedger(groupId, event) {
     if (this.ledger === undefined) return undefined
