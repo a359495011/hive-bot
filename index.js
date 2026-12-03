@@ -251,10 +251,11 @@ export function apply(ctx, config = {}) {
     if (event?.type === 'turn/end') {
       const item = progressOf(sessionId)
       queue.noteProgress(bot, signatureOf(item))
-      // steward-lite 测量模式：只记规模（轮次/字符），绝不压缩。
-      const stats = bot.contextStats ?? { rounds: 0, chars: 0 }
+      // steward-lite 测量模式：只记规模（轮次/字符/字节），绝不压缩。
+      const stats = bot.contextStats ?? { rounds: 0, chars: 0, bytes: 0 }
       stats.rounds += 1
       stats.chars += item.text.length
+      stats.bytes = (stats.bytes ?? 0) + Buffer.byteLength(item.text, 'utf8')
       stats.updatedAt = Date.now()
       bot.contextStats = stats
       // 记忆 review 测量：每 3 回合记一次「本该提炼」，不调模型、不写库。
@@ -263,7 +264,7 @@ export function apply(ctx, config = {}) {
       if (rs.turns % 3 === 0) { rs.due += 1; rs.lastDueAt = Date.now() }
       bot.reviewStats = rs
       // steward-lite：过线且无结构化信号时生成 checkpoint（默认关闭，开关 HIVE_STEWARD=1）。
-      const threshold = Number(process.env.HIVE_CHECKPOINT_CHARS ?? 60000)
+      const threshold = Number(process.env.HIVE_CHECKPOINT_BYTES ?? 180000)
       // 结构化信号：还有待投任务 = 活没干完，不压。
       const hasBacklog = queue.state().queue.some(task => task.botId === bot.id && task.state === 'queued')
       if (process.env.HIVE_STEWARD === '1' && bot.checkpointing !== true && !hasBacklog && stats.chars >= threshold) {
