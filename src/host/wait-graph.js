@@ -81,6 +81,8 @@ export class WaitGraph {
       throw error
     }
     const state = this.state()
+    // 有 callId 就留一条委派记录：边可以拆，记录留着可查。
+    if (meta.callId !== undefined) this.recordCall(String(meta.callId), { from, to, roomId: meta.roomId })
     // 路由不可变：同一个 callId 建过边后，不能再改 from/to。
     if (meta.callId !== undefined) {
       const sameCall = state.waits.find(wait => wait.callId === String(meta.callId))
@@ -121,13 +123,49 @@ export class WaitGraph {
     this.store.save(state)
   }
 
+  /** 委派记录：callId 唯一，边可以拆，记录留着可查。 */
+  calls() {
+    const state = this.state()
+    state.calls ??= []
+    return state.calls
+  }
+
+  recordCall(callId, meta = {}) {
+    if (typeof callId !== 'string' || callId === '') return undefined
+    const list = this.calls()
+    const existing = list.find(item => item.callId === callId)
+    if (existing !== undefined) return existing
+    const record = {
+      callId,
+      from: meta.from ?? '',
+      to: meta.to ?? '',
+      ...meta.roomId === undefined ? {} : { roomId: String(meta.roomId) },
+      status: 'open',
+      createdAt: Date.now(),
+      settledAt: undefined,
+      resultRef: undefined,
+    }
+    list.push(record)
+    return record
+  }
+
+  settleCall(callId, resultRef) {
+    const record = this.calls().find(item => item.callId === callId)
+    if (record === undefined) return undefined
+    record.status = 'done'
+    record.settledAt = Date.now()
+    if (resultRef !== undefined) record.resultRef = String(resultRef)
+    return record
+  }
+
   /** 按 callId 拆边：一次委派结算后只清它自己那条。 */
-  releaseByCall(callId) {
+  releaseByCall(callId, resultRef) {
     if (typeof callId !== 'string' || callId === '') return 0
     const state = this.state()
     const before = state.waits.length
     state.waits = state.waits.filter(wait => wait.callId !== callId)
     const removed = before - state.waits.length
+    this.settleCall(callId, resultRef)
     if (removed > 0) this.store.save(state)
     return removed
   }
