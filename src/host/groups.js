@@ -329,6 +329,7 @@ export class GroupService {
         id: `dlv-${randomUUID().slice(0, 8)}`,
         key,
         messageId: message.id,
+        workId: queued?.task?.workId,
         groupId: group.id,
         targetBotId: bot.id,
         state: queued.accepted ? 'queued' : 'dropped',
@@ -346,6 +347,7 @@ export class GroupService {
     for (const task of deliveries) {
       this.writeLedger(group.id, {
         type: 'delivery', messageId: message.id,
+        workId: task.workId,
         bot: this.bots.find(task.targetBotId)?.name ?? task.targetBotId,
         state: task.state,
       })
