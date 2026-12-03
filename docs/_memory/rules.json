@@ -55,6 +55,19 @@
       "note": "三条都是同一条根：把'看起来对'当成'验过'",
       "promotedAt": 1796266021755,
       "promotedNote": "12-02/03 三次同源事故（schema 未预演、沙箱用管道、退出码当验收）合并；已作为长期纪律"
+    },
+    {
+      "id": "rule-self-mx6yfcbb-5",
+      "layer": "self",
+      "scope": "架构铁律",
+      "rule": "DSH 与 HiveBot 都必须具备蒸馏能力：工蜂微观（FAQ）/蜂后宏观（行业模板）/记忆手自我（工程纪律），缺一层不算完整",
+      "evidence": [
+        "核心团总纲 铁律8（2026-12-03 主公定）"
+      ],
+      "confidence": "validated",
+      "createdAt": 1796266046999,
+      "promotedAt": 1796266050325,
+      "promotedNote": "主公 2026-12-03 明确要求，写入核心团总纲铁律 8"
     }
   ]
 }
