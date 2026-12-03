@@ -245,9 +245,17 @@ export class TurnQueue {
     if (leftovers.length === 0) { this.store.save(state); return }
     const ids = new Set(leftovers.map(task => task.id))
     state.queue = state.queue.filter(task => !ids.has(task.id))
+    // 单前台不变量：同一 Bot 不应同时有多条活跃 work；多出来的标 duplicateActive 供排查。
+    const activeByBot = new Map()
     for (const task of leftovers) {
+      const seen = activeByBot.get(task.botId) ?? 0
+      activeByBot.set(task.botId, seen + 1)
       task.state = TaskState.ORPHAN
       task.needsVerification = true   // 重启残留：状态未知，先标待核实，不谎报完成
+      if (seen > 0) {
+        task.duplicateActive = true
+        this.log.warn('同一 Bot 多条活跃 work：%s（%s）', task.botId, task.id)
+      }
       // 护栏 5：宿主机重启后原认领已经没有执行者，标 stale 但保留凭据供反查。
       if (task.claimState === 'active') task.claimState = 'stale'
       task.error = 'orphan: 宿主在投递完成前退出'
