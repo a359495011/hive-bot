@@ -81,6 +81,8 @@ export class GroupService {
     this.log = log
     this.maxHops = options?.maxHops ?? DEFAULT_MAX_HOPS
     this.queue = options?.queue
+    // 等待图（延迟取）：call 建边/环检测、result 结算都走它。
+    this.waits = options?.waits
   }
 
   /** 状态里补上群相关三张表（旧状态文件自动迁移）。 */
@@ -260,6 +262,24 @@ export class GroupService {
         : '只 @ 了自己，没有别的收件人'
       this.log.warn('消息未投递（%s）：%s', misrouted, message.id)
       return { message, deliveries: [], note: detail }
+    }
+
+    // call：建等待边（成环直接抛，不投递）；result：结算对应 call。
+    if (message.kind === 'call' && fromBot !== undefined && this.waits !== undefined) {
+      const graph = this.waits()
+      for (const targetName of decision.targets) {
+        const target = this.bots.find(targetName)
+        if (target === undefined) continue
+        graph?.acquire(fromBot.id, target.id, 'call', {
+          roomId: group.id,
+          callId: message.callId,
+          returnAddress: `bot:${fromBot.id}`,
+          traceId: message.traceId,
+        })
+      }
+    }
+    if (message.kind === 'result' && message.callId !== undefined && this.waits !== undefined) {
+      this.waits()?.releaseByCall(message.callId, message.id)
     }
 
     const deliveries = []

@@ -129,9 +129,13 @@ export function apply(ctx, config = {}) {
       try { groupService?.recordReply(payload) } catch (error) { log.warn('群回复回填异常：%s', String(error?.message ?? error)) }
     },
   }, log)
-  const groups = new GroupService(bots, store, { maxHops: 3, queue }, log)
+  /** 群路由要等 waits 构造完才能建边，所以用延迟引用。 */
+  let waitsRef
+  const groups = new GroupService(bots, store, { maxHops: 3, queue, waits: () => waitsRef }, log)
   groupService = groups
   const waits = new WaitGraph(store, log)
+  // 群路由延迟取等待图：groups 先构造，waits 后构造。
+  waitsRef = waits
   bots.attachQueue(queue)
   const knowledge = new KnowledgeStore(join(dshHome, 'hivebot'), log)
 
