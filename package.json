@@ -71,6 +71,7 @@
   "scripts": {
     "test": "node tools/run-all-tests.mjs",
     "test:lock": "node tools/test-lock.mjs",
+    "test:store": "node tools/test-store-atomic.mjs",
     "orig-gate": "node tools/orig-gate.mjs"
   }
 }

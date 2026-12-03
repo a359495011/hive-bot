@@ -7,7 +7,7 @@
  * @module @local/hive-bot/host/store
  */
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, openSync, fsyncSync, closeSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { HomeLock } from './home-lock.js'
 
@@ -68,6 +68,38 @@ export class BotStore {
   }
 
   /**
+   * 原子落盘：temp → fsync → rename。
+   * 任何一步失败都保留旧文件；绝不出现「写了一半的 bots.json」。
+   * Windows 上 rename 可能被占用，重试 6 次（每次 40ms）。
+   */
+  writeAtomic(snapshot) {
+    const tmp = `${this.file}.tmp-${process.pid}-${Date.now()}`
+    let fd
+    try {
+      const body = JSON.stringify(snapshot, null, 2)
+      fd = openSync(tmp, 'w')
+      writeFileSync(fd, body, 'utf8')
+      try { fsyncSync(fd) } catch { /* 某些文件系统不支持，尽力而为 */ }
+      closeSync(fd)
+      fd = undefined
+      for (let attempt = 1; ; attempt += 1) {
+        try { renameSync(tmp, this.file); break } catch (error) {
+          const retriable = error?.code === 'EPERM' || error?.code === 'EBUSY' || error?.code === 'EACCES'
+          if (!retriable || attempt >= 6) throw error
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40)
+        }
+      }
+      this.lastWriteError = undefined
+      return true
+    } catch (error) {
+      this.lastWriteError = String(error?.message ?? error)
+      try { if (fd !== undefined) closeSync(fd) } catch { /* 已关 */ }
+      try { if (existsSync(tmp)) unlinkSync(tmp) } catch { /* 清不掉就留给下次 */ }
+      return false
+    }
+  }
+
+  /**
    * 防抖落盘：连续改动只写最后一次。
    * @param {{version:number, bots:object[]}} state
    */
@@ -80,7 +112,7 @@ export class BotStore {
       const snapshot = this.pending
       this.pending = undefined
       if (snapshot === undefined) return
-      try { writeFileSync(this.file, JSON.stringify(snapshot, null, 2), 'utf8') } catch { /* 落盘失败不影响会话 */ }
+      this.writeAtomic(snapshot)
     }, 120)
     this.timer.unref?.()
   }
@@ -92,6 +124,6 @@ export class BotStore {
     const snapshot = this.pending
     this.pending = undefined
     if (snapshot === undefined) return
-    try { writeFileSync(this.file, JSON.stringify(snapshot, null, 2), 'utf8') } catch { /* 同上 */ }
+    this.writeAtomic(snapshot)
   }
 }
