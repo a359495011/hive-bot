@@ -99,7 +99,7 @@ export function renderRunReport(run, rules = [], now = Date.now()) {
     lines.push('|---|---|---|---|---|---|')
     for (const node of nodes) {
       const spent = node.startedAt === undefined ? '—' : fmtDuration((node.endedAt ?? endedAt) - node.startedAt)
-      lines.push(`| ${node.id}${node.type === 'approval' ? '（审批）' : ''} | ${node.bot ?? '人工'} | ${STATE_TEXT[node.state] ?? node.state} | ${node.attempts ?? 0} | ${spent} | ${node.decidedBy ?? '—'} |`)
+      lines.push(`| ${node.id}${node.type === 'approval' ? '（审批）' : ''} | ${node.bot ?? '人工'} | ${STATE_TEXT[node.state] ?? node.state} | ${node.attempts ?? 0} | ${spent} | ${typeof node.decidedBy === 'string' ? node.decidedBy : (node.decidedBy?.name ?? node.decidedBy?.id ?? '—')} |`)
     }
   }
   lines.push('')

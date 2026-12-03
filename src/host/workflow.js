@@ -594,6 +594,7 @@ export class WorkflowRunner {
     // 审批三要素：谁、何时、为什么（note 即理由）
     node.approvalBy = String(by ?? '主人').slice(0, 40)
     node.approvalAt = Date.now()
+    node.decidedBy = { kind: 'human', id: node.approvalBy, name: node.approvalBy }
     node.endedAt = Date.now()
 
     if (node.approvalDecision === 'pass') {
@@ -752,7 +753,7 @@ export class WorkflowRunner {
       node.state = NodeState.RUNNING
       node.startedAt = Date.now()
       node.taskState = 'queued'
-      node.decidedBy = bot.name          // 谁执行了这个节点
+      node.decidedBy = { kind: 'bot', id: bot.id, name: bot.name }   // 谁签的字：结构化（兼容旧字符串）
       node.costCalls = (node.costCalls ?? 0) + 1   // 成本归因：按节点计一次模型调用
       delete node.error
       // 捕获这个回合的输出，供下游 {{节点id}} 使用
