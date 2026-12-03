@@ -9,6 +9,7 @@
 
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import z from '@deepseek-ai/schemastery'
 import { BotStore } from './src/host/store.js'
@@ -20,6 +21,7 @@ import { RunawayGuard } from './src/host/runaway-guard.js'
 import { KnowledgeStore } from './src/host/knowledge.js'
 import { WorkflowRunner } from './src/host/workflow.js'
 import { ensureCoordinator } from './src/host/coordinator.js'
+import { answerLocally, rulesAsEntries } from './src/host/offline-fallback.js'
 import { compareVersion as compareVersionShared, normalizePack, validatePackForImport } from './src/host/pack.js'
 
 /** 包版本，出现在自检与日志里。 */
@@ -40,6 +42,8 @@ export const Config = z.object({
   agingStepMs: z.number().default(15000).description('老化步长：每等这么久有效优先级提升一档'),
   quotaEvery: z.number().default(2).description('每出队这么多次，强制服务一次低优先级任务'),
   allowPriorityInversion: z.boolean().default(false).description('允许低档老化越过 foreground（会破坏 FG 最先出队的口径）'),
+  offlineFallback: z.boolean().default(true).description('模型不可用时用本地 FAQ 兜底作答（断网不装死）'),
+  offlineFaqPath: z.string().description('本地 FAQ 文件路径（JSON 数组 [{q,a}]）；留空则只用知识库规则'),
 })
 
 /** 文本型工具结果的统一投影。 */
@@ -98,6 +102,28 @@ export function apply(ctx, config = {}) {
   const waits = new WaitGraph(store, log)
   bots.attachQueue(queue)
   const knowledge = new KnowledgeStore(join(dshHome, 'hivebot'), log)
+
+  // 断网兜底（交付基线 4）：模型不可用或回合空回复时，用本地 FAQ + 知识规则作答；
+  // 命中不了就给固定话术，绝不沉默、绝不编造。
+  if (config.offlineFallback !== false) {
+    let faqEntries = []
+    try {
+      const faqPath = typeof config.offlineFaqPath === 'string' ? config.offlineFaqPath.trim() : ''
+      if (faqPath !== '' && existsSync(faqPath)) {
+        const parsed = JSON.parse(readFileSync(faqPath, 'utf8'))
+        faqEntries = Array.isArray(parsed)
+          ? parsed.filter(entry => entry !== null && typeof entry.q === 'string' && typeof entry.a === 'string')
+          : []
+      }
+    } catch (error) {
+      log.warn('本地 FAQ 读取失败，仅用知识库规则兜底：%s', String(error?.message ?? error))
+    }
+    bots.setOfflineFallback(question => {
+      const entries = [...faqEntries, ...rulesAsEntries(knowledge.retrieve({ limit: 20 }))]
+      const answer = answerLocally(question, entries)
+      return { text: answer.text, matched: answer.matched }
+    })
+  }
   const workflows = new WorkflowRunner(bots, queue, store, { tickMs: 2000, knowledge }, log)
 
   // 空壳自举：团队为空时补一个内置「工蜂」协调者（不属于任何编制包）。
@@ -407,12 +433,15 @@ export function apply(ctx, config = {}) {
           settled: { type: 'boolean', required: true },
           state: { type: 'string', required: true },
           error: { type: 'string' },
+          offline: { type: 'boolean' },
+          fallbackReason: { type: 'string' },
           elapsedMs: { type: 'number', required: true },
         },
       },
       render: (_args, value) => [{
         type: 'text',
-        text: `${value.reply === '' ? '（这一轮没有可见回复）' : value.reply}\n\n— state=${value.state} settled=${value.settled} ${value.elapsedMs}ms`,
+        text: `${value.reply === '' ? '（这一轮没有可见回复）' : value.reply}\n\n— state=${value.state} settled=${value.settled} ${value.elapsedMs}ms`
+          + (value.offline === true ? `（本地兜底：${value.fallbackReason ?? 'unknown'}）` : ''),
       }],
     },
     async execute(args) {

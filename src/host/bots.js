@@ -408,8 +408,30 @@ export class BotManager {
     }
   }
 
+  /** 注入本地兜底（模型不可用时的降级）。 */
+  setOfflineFallback(fn) {
+    this.offlineFallback = typeof fn === 'function' ? fn : undefined
+  }
+
   /**
-   * 给一个 Bot 投递消息，等它跑完这一轮，返回它说的话。
+   * 模型不可用（或回合空回复）时的本地兜底。
+   * 没有配置兜底就返回空串，保持旧行为。
+   * @param {string} question
+   * @param {object} bot
+   * @returns {Promise<{text:string, matched:boolean}|undefined>}
+   */
+  async applyOfflineFallback(question, bot) {
+    if (this.offlineFallback === undefined) return undefined
+    try {
+      const result = await this.offlineFallback(question, bot)
+      if (result === undefined || result === null || typeof result.text !== 'string' || result.text.trim() === '') return undefined
+      this.log?.warn?.('模型未回复，已用本地兜底：%s', bot?.name ?? '?')
+      return result
+    } catch (error) {
+      this.log?.warn?.('本地兜底失败：%s', String(error?.message ?? error))
+      return undefined
+    }
+  }
   /** 接上队列：单聊走「入队 + 等终态」，不再直接 followup。 */
   attachQueue(queue) {
     this.queue = queue
@@ -479,12 +501,27 @@ export class BotManager {
     bot.updatedAt = Date.now()
     this.store.save(this.state)
 
+    // 断网兜底：模型没回（回合空回复或任务失败）时，用本地 FAQ 给一句能答的话，
+    // 命中不了就给固定话术——绝不沉默、绝不编造。
+    let reply = replyText
+    let offline = false
+    let fallbackReason
+    if (String(reply).trim() === '') {
+      const fallback = await this.applyOfflineFallback(text, bot)
+      if (fallback !== undefined) {
+        reply = fallback.text
+        offline = true
+        fallbackReason = outcome.state === 'settled' ? 'empty-reply' : String(outcome.state)
+      }
+    }
+
     return {
       botId: bot.id,
       name: bot.name,
-      reply: replyText,
+      reply,
       settled: outcome.state === 'settled',
       state: outcome.state,
+      ...offline ? { offline: true, fallbackReason } : {},
       ...outcome.error === undefined ? {} : { error: String(outcome.error) },
       elapsedMs: Date.now() - startedAt,
     }
@@ -540,12 +577,20 @@ export class BotManager {
     bot.updatedAt = Date.now()
     this.store.save(this.state)
 
+    let reply = parts.join('\n\n').trim()
+    let offline = false
+    if (reply === '') {
+      const fallback = await this.applyOfflineFallback(text, bot)
+      if (fallback !== undefined) { reply = fallback.text; offline = true }
+    }
+
     return {
       botId: bot.id,
       name: bot.name,
-      reply: parts.join('\n\n').trim(),
+      reply,
       settled: raced === 'idle',
       state: raced === 'idle' ? 'settled' : 'timeout',
+      ...offline ? { offline: true, fallbackReason: raced === 'idle' ? 'empty-reply' : 'timeout' } : {},
       elapsedMs: Date.now() - startedAt,
     }
   }
