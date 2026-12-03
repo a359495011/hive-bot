@@ -257,6 +257,11 @@ export function apply(ctx, config = {}) {
       stats.chars += item.text.length
       stats.updatedAt = Date.now()
       bot.contextStats = stats
+      // 记忆 review 测量：每 3 回合记一次「本该提炼」，不调模型、不写库。
+      const rs = bot.reviewStats ?? { turns: 0, due: 0 }
+      rs.turns += 1
+      if (rs.turns % 3 === 0) { rs.due += 1; rs.lastDueAt = Date.now() }
+      bot.reviewStats = rs
       // steward-lite：过线且无结构化信号时生成 checkpoint（默认关闭，开关 HIVE_STEWARD=1）。
       const threshold = Number(process.env.HIVE_CHECKPOINT_CHARS ?? 60000)
       // 结构化信号：还有待投任务 = 活没干完，不压。
