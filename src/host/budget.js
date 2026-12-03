@@ -1,0 +1,33 @@
+/**
+ * 上下文预算（纯函数）：按 UTF-8 字节算，不按字符。
+ *
+ * 口径来自行为对标：可用 = 窗口 − 原生占用 − 当前轮 − 附件 − 工作预留；
+ * 工作预留取 25%，且不低于 16KB；单条上限 12KB（裁剪在 A2 实现）。
+ *
+ * @module @local/hive-bot/host/budget
+ */
+
+export const WORK_RESERVE_RATIO = 0.25
+export const MIN_WORK_RESERVE_BYTES = 16 * 1024
+export const MAX_ENTRY_BYTES = 12 * 1024
+
+/** 工作预留：窗口的 25%，但不低于 16KB。 */
+export function workReserve(windowBytes) {
+  const window = Number(windowBytes)
+  if (!Number.isFinite(window) || window <= 0) return MIN_WORK_RESERVE_BYTES
+  return Math.max(MIN_WORK_RESERVE_BYTES, Math.floor(window * WORK_RESERVE_RATIO))
+}
+
+/** 可用的历史预算；任何一项缺失按 0 计，结果不为负。 */
+export function availableBytes({ windowBytes, nativeBytes = 0, currentTurnBytes = 0, attachmentBytes = 0, reserveBytes } = {}) {
+  const window = Number(windowBytes)
+  if (!Number.isFinite(window) || window <= 0) return 0
+  const reserve = reserveBytes === undefined ? workReserve(window) : Number(reserveBytes)
+  const used = Number(nativeBytes ?? 0) + Number(currentTurnBytes ?? 0) + Number(attachmentBytes ?? 0)
+  return Math.max(0, Math.floor(window - used - reserve))
+}
+
+/** 文本的 UTF-8 字节数。 */
+export function byteLength(text) {
+  return Buffer.byteLength(String(text ?? ''), 'utf8')
+}
