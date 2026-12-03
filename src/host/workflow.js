@@ -357,6 +357,7 @@ export class WorkflowRunner {
     this.log = log
     this.tickMs = options?.tickMs ?? 2000
     this.knowledge = options?.knowledge
+    this.audit = options?.audit
     // 报告落盘目录：$DSH_HOME/hivebot/reports（store.file = .../hivebot/bots.json）
     this.reportHome = options?.reportHome ?? dirname(store.file)
     this.runs = new Map()
@@ -729,6 +730,12 @@ export class WorkflowRunner {
       const evidence = evidenceForApproval({ node, botExists: true, upstreamOutputs: upstream })
       const review = reviewApproval(evidence)
       node.review = { at: Date.now(), ...review }
+      this.audit?.write({
+        kind: 'approval-review',
+        code: review.verdict,
+        message: `工作流 ${run.name}/${node.id}：${review.reason}`,
+        hint: review.needsHuman ? '已转人工审批' : '证据齐全，已自动通过',
+      })
       if (review.verdict === Verdict.ALLOWED) {
         node.approvalDecision = 'pass'
         node.approvalNote = `auto: ${review.reason}`

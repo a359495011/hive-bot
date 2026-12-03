@@ -180,7 +180,7 @@ export function apply(ctx, config = {}) {
       return { text: answer.text, matched: answer.matched }
     })
   }
-  const workflows = new WorkflowRunner(bots, queue, store, { tickMs: 2000, knowledge }, log)
+  const workflows = new WorkflowRunner(bots, queue, store, { tickMs: 2000, knowledge, audit }, log)
 
   // 空壳自举：团队为空时补一个内置「工蜂」协调者（不属于任何编制包）。
   // 延后 3 秒等 agents 服务就绪；失败只告警，不阻断插件加载，也绝不覆盖已有团队。
