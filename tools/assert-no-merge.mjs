@@ -42,6 +42,14 @@ if (expectMerged ? !outputsMerged : outputsMerged) {
 }
 
 for (const node of nodes) {
+  // 审批节点不派发任务：它由人裁决，没有 messageId / 队列任务。
+  // 这里只验它确实有裁决结果，不参与「任务未被合并」的断言。
+  if (node.type === 'approval') {
+    if (node.approvalDecision === undefined && node.state === 'settled') {
+      configFails.push(`审批节点 ${node.id} 已 settled 但没有裁决记录（approvalDecision）`)
+    }
+    continue
+  }
   const task = taskOf(node)
   if (task === undefined) { configFails.push(`节点 ${node.id} 找不到对应任务（messageId=${node.messageId}）`); continue }
   const bad = task.noMerge !== true || task.mergedFrom !== undefined
