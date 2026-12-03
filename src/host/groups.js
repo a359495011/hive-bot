@@ -83,6 +83,8 @@ export class GroupService {
     this.queue = options?.queue
     // 等待图（延迟取）：call 建边/环检测、result 结算都走它。
     this.waits = options?.waits
+    // 账本：可选。HIVE_LEDGER=0 时不传，行为与今天一致。
+    this.ledger = options?.ledger
   }
 
   /** 状态里补上群相关三张表（旧状态文件自动迁移）。 */
@@ -198,6 +200,7 @@ export class GroupService {
       }
       state.messages.push(visible)
       this.store.save(state)
+      this.writeLedger(group.id, { type: 'message', ...visible })
       return { message: visible, deliveries: [], note: 'visible：只记账，不唤醒' }
     }
 
@@ -337,6 +340,15 @@ export class GroupService {
     }
 
     this.store.save(state)
+    // 双写：消息与每条投递各记一条事件；账本失败不影响群聊。
+    this.writeLedger(group.id, { type: 'message', ...message })
+    for (const task of deliveries) {
+      this.writeLedger(group.id, {
+        type: 'delivery', messageId: message.id,
+        bot: this.bots.find(task.targetBotId)?.name ?? task.targetBotId,
+        state: task.state,
+      })
+    }
     return { message, deliveries }
   }
 
@@ -361,6 +373,14 @@ export class GroupService {
           }),
       }))
     return { group: { id: group.id, name: group.name }, messages }
+  }
+
+  /** 双写账本：没配或失败都不影响群聊。 */
+  writeLedger(groupId, event) {
+    if (this.ledger === undefined) return
+    try { this.ledger.append(groupId, event) } catch (error) {
+      this.log?.warn?.('账本写入失败：%s', String(error?.message ?? error))
+    }
   }
 
   /**
@@ -390,5 +410,10 @@ export class GroupService {
       createdAt: Date.now(),
     })
     this.store.save(state)
+    this.writeLedger(group.id, {
+      type: 'reply', messageId: task.messageId,
+      bot: state.messages[state.messages.length - 1].from.name,
+      text, callId: task.callId,
+    })
   }
 }

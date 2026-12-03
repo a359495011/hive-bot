@@ -27,6 +27,7 @@ import { answerLocally, rulesAsEntries } from './src/host/offline-fallback.js'
 import { compareVersion as compareVersionShared, normalizePack, validatePackForImport } from './src/host/pack.js'
 import { AuditLog } from './src/host/audit.js'
 import { MemoryStore } from './src/host/memory.js'
+import { LedgerStore } from './src/host/ledger.js'
 import { createToolGate } from './src/host/tool-gate.js'
 import { ErrorCode } from './src/host/errors.js'
 
@@ -77,6 +78,8 @@ export function apply(ctx, config = {}) {
   const audit = new AuditLog(hiveHome)
   // 长期记忆：Bot 自己的 + 团队共享的，纯 Markdown，落 <hiveHome>/memory。
   const memory = new MemoryStore(join(hiveHome, 'memory'))
+  // 账本：默认开启双写；HIVE_LEDGER=0 关闭（回滚开关）。
+  const ledger = process.env.HIVE_LEDGER === '0' ? undefined : new LedgerStore(join(hiveHome, 'ledger'))
 
   const selection = ctx.get('agentDefaultModel')?.currentSelection?.()
   const defaults = {
@@ -131,7 +134,7 @@ export function apply(ctx, config = {}) {
   }, log)
   /** 群路由要等 waits 构造完才能建边，所以用延迟引用。 */
   let waitsRef
-  const groups = new GroupService(bots, store, { maxHops: 3, queue, waits: () => waitsRef }, log)
+  const groups = new GroupService(bots, store, { maxHops: 3, queue, waits: () => waitsRef, ledger }, log)
   groupService = groups
   const waits = new WaitGraph(store, log)
   // 群路由延迟取等待图：groups 先构造，waits 后构造。
