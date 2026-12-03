@@ -272,7 +272,13 @@ export function apply(ctx, config = {}) {
           const summary = String(result?.reply ?? '').trim()
           if (summary === '') return
           const list = Array.isArray(bot.checkpoints) ? bot.checkpoints : []
-          list.push({ at: Date.now(), rounds: stats.rounds, chars: stats.chars, summary: summary.slice(0, 4000) })
+          // 质量标记：没提「未完成/待答」的摘要标 unverified，不丢、只降级。
+          const looksComplete = /未完成|待答|等待|待办|问题/.test(summary)
+          list.push({
+            at: Date.now(), rounds: stats.rounds, chars: stats.chars,
+            summary: summary.slice(0, 4000),
+            quality: looksComplete ? 'ok' : 'unverified',
+          })
           bot.checkpoints = list.slice(-5)
           bot.contextStats = { rounds: 0, chars: 0, updatedAt: Date.now() }
           try { store.save(store.state) } catch { /* 落盘失败不影响 */ }
