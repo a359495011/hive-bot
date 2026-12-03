@@ -1,34 +1,42 @@
-# restart-hive.ps1 — 计划重启：让同步进 profile 的插件代码生效。
-# 由 schtasks 拉起（脱离宿主进程树，宿主被杀后本脚本仍能继续），日志写本目录。
+# restart-hive.ps1 - restart watchdog: kill app -> wait -> relaunch -> verify.
+# ASCII-only on purpose: Windows PowerShell 5.1 reads BOM-less .ps1 as ANSI,
+# so any UTF-8 Chinese here would break parsing and the script would exit silently.
 $ErrorActionPreference = 'Continue'
 $log = Join-Path $PSScriptRoot 'restart-hive.log'
+$exe = 'D:\deepseek\DeepSeek Harness.exe'
 function Log($message) {
   $line = "[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'), $message
   Add-Content -Path $log -Value $line -Encoding UTF8
 }
 
-Log '=== 计划重启开始（skipBotCheck 修复生效）==='
+Log 'watchdog fired'
+Start-Sleep -Seconds 12
+
 $procs = Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue
 if ($procs) {
-  Log ("关闭 {0} 个进程：{1}" -f $procs.Count, ($procs.Id -join ','))
+  Log ("closing {0} process(es): {1}" -f $procs.Count, ($procs.Id -join ','))
   $procs | Stop-Process -Force
+  Log 'kill done'
 } else {
-  Log '没有在跑的进程'
+  Log 'no running process'
 }
-Start-Sleep -Seconds 6
+Start-Sleep -Seconds 8
 
-$exe = 'D:\deepseek\DeepSeek Harness.exe'
-if (-not (Test-Path $exe)) { Log "找不到 $exe"; exit 2 }
 Start-Process -FilePath $exe
-Log '已拉起'
+Log 'relaunch attempt 1 issued'
+Start-Sleep -Seconds 25
 
-Start-Sleep -Seconds 30
 $alive = Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue
-if ($alive) {
-  Log ("正常：{0} 个进程在跑，启动时间 {1}" -f $alive.Count, ($alive | Sort-Object StartTime | Select-Object -First 1).StartTime)
-  Log '=== 计划重启结束：成功 ==='
-  exit 0
+if (-not $alive) {
+  Log 'not up, retry'
+  Start-Process -FilePath $exe
+  Log 'relaunch attempt 2 issued'
+  Start-Sleep -Seconds 25
+  $alive = Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue
 }
-Log '警告：启动后进程不存在，需要人工处理'
-Log '=== 计划重启结束：失败 ==='
-exit 1
+if ($alive) {
+  Log ("confirmed running: {0} process(es), earliest start {1}" -f $alive.Count, ($alive | Sort-Object StartTime | Select-Object -First 1).StartTime)
+} else {
+  Log 'FAILED twice, needs manual action'
+}
+Log 'watchdog done'
