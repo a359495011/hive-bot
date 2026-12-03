@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "sourceWorker": "w-e5f6g7h8",
+  "period": "2026-W49",
+  "industry": "通用",
+  "scene": "售后咨询",
+  "records": [
+    { "questionPattern": "问是否起球", "strategy": "先解释面料再列三种洗涤方式（太长）", "outcome": "unresolved", "occurrences": 4 },
+    { "questionPattern": "问是否起球", "strategy": "给结论+一个可执行动作（翻面洗），不展开实验细节", "outcome": "resolved", "occurrences": 7 },
+    { "questionPattern": "要求开发票", "strategy": "说明开票时效，收集抬头信息后转人工", "outcome": "handoff", "occurrences": 3, "handoffReason": "需人工开票" }
+  ]
+}

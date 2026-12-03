@@ -1,0 +1,33 @@
+version: 0
+name: 行业复盘
+on_fail: abort
+max_retries: 2
+nodes:
+  - id: collect
+    bot: 数据
+    prompt: |
+      汇总本期所有工蜂回流包（脱敏结构化数据）。
+      先逐包过闸门：含客户名/店铺/手机号/订单号/价格/原文的整包拒收，并记录拒收原因。
+      输出：接收包数、拒收包数、各行业/场景的记录条数。
+  - id: patterns
+    bot: 质检
+    after: [collect]
+    prompt: |
+      基于上游汇总 {{collect}}，做跨工蜂交叉分析：
+      1) 按 (行业, 场景, 问题骨架) 聚类，按出现次数排序；
+      2) 每个簇挑出最优应对（resolved 占比最高者）；
+      3) 标出转人工主因，判断哪些应补进编制包。
+      只给结构与判据，不写具体客户信息。
+  - id: report
+    bot: 记忆官
+    after: [patterns]
+    prompt: |
+      基于 {{patterns}} 写两份产出：
+      1)《行业进化解构报告》——高频痛点 × 最佳应对 + 可提炼模板 + 待人工决策点；
+      2) pack 更新候选（只有 knowledge 规则，confidence=draft）。
+      报告必须能公开：不得出现任何可还原出具体客户的信息。
+  - id: gate
+    type: approval
+    after: [report]
+    policy: compliance-gate
+    prompt: 主公审批《行业进化解构报告》与 pack 更新候选；通过后才可进下一版编制包。

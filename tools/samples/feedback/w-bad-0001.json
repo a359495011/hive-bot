@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "sourceWorker": "w-BAD0001",
+  "period": "2026-W49",
+  "industry": "通用",
+  "scene": "售后咨询",
+  "customerName": "张三",
+  "records": [
+    { "questionPattern": "问退款", "strategy": "让他打 13800138000 找客服", "outcome": "handoff", "occurrences": 2, "handoffReason": "客户 张三 要求退款" }
+  ]
+}

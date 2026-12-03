@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "sourceWorker": "w-a1b2c3d4",
+  "period": "2026-W49",
+  "industry": "通用",
+  "scene": "售后咨询",
+  "records": [
+    { "questionPattern": "问是否起球", "strategy": "给结论+一个可执行动作（翻面洗），不展开实验细节", "outcome": "resolved", "occurrences": 12 },
+    { "questionPattern": "要求开发票", "strategy": "说明开票时效，收集抬头信息后转人工", "outcome": "handoff", "occurrences": 5, "handoffReason": "需人工开票" },
+    { "questionPattern": "问多久发货", "strategy": "按发货时效表回答，不承诺具体日期", "outcome": "resolved", "occurrences": 9 }
+  ]
+}

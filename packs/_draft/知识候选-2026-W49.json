@@ -1,0 +1,62 @@
+{
+  "note": "蜂后宏观蒸馏产出：仅规则，confidence=draft，需人工评审后才可进编制包",
+  "period": "2026-W49",
+  "sourcePacks": 3,
+  "rules": [
+    {
+      "industry": "通用",
+      "scene": "售后咨询",
+      "owner": "macro-distill",
+      "hookPattern": "问是否起球 → 给结论+一个可执行动作（翻面洗），不展开实验细节",
+      "derivedFrom": [
+        "workers:2",
+        "occurrences:23"
+      ],
+      "confidence": "draft"
+    },
+    {
+      "industry": "通用",
+      "scene": "售前咨询",
+      "owner": "macro-distill",
+      "hookPattern": "问有没有优惠 → 只答当前活动，不承诺额外折扣",
+      "derivedFrom": [
+        "workers:1",
+        "occurrences:15"
+      ],
+      "confidence": "draft"
+    },
+    {
+      "industry": "通用",
+      "scene": "售前咨询",
+      "owner": "macro-distill",
+      "hookPattern": "问是否包邮 → 按运费政策回答，说明运费险",
+      "derivedFrom": [
+        "workers:1",
+        "occurrences:11"
+      ],
+      "confidence": "draft"
+    },
+    {
+      "industry": "通用",
+      "scene": "售后咨询",
+      "owner": "macro-distill",
+      "hookPattern": "问多久发货 → 按发货时效表回答，不承诺具体日期",
+      "derivedFrom": [
+        "workers:1",
+        "occurrences:9"
+      ],
+      "confidence": "draft"
+    },
+    {
+      "industry": "通用",
+      "scene": "售后咨询",
+      "owner": "macro-distill",
+      "hookPattern": "要求开发票 → 说明开票时效，收集抬头信息后转人工",
+      "derivedFrom": [
+        "workers:2",
+        "occurrences:8"
+      ],
+      "confidence": "draft"
+    }
+  ]
+}
