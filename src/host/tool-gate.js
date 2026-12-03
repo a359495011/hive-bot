@@ -39,6 +39,18 @@ export function evaluateToolCall(bot, toolName, canUse) {
 }
 
 /**
+ * 数据范围：allowedData 为空 = 不限制；否则文件路径必须落在某个前缀下。
+ * 只对带 path/file_path 的工具生效，其它工具不猜。
+ */
+export function withinDataScope(bot, filePath) {
+  const list = Array.isArray(bot?.allowedData) ? bot.allowedData.filter(Boolean).map(String) : []
+  if (list.length === 0) return true
+  const target = String(filePath ?? '').replace(/\\/g, '/')
+  if (target === '') return true
+  return list.some(prefix => target.startsWith(String(prefix).replace(/\\/g, '/')))
+}
+
+/**
  * 生成挂到 root 的 pre-execute 钩子。index.js 只负责接线。
  * @param {{findByAgent:(id:string)=>object|undefined, canUse:(bot:object,tool:string)=>boolean}} bots
  * @param {import('./audit.js').AuditLog} audit
@@ -50,7 +62,23 @@ export function createToolGate(bots, audit) {
 
     const toolName = String(exec?.name ?? '')
     const decision = evaluateToolCall(bot, toolName, (b, t) => bots.canUse(b, t))
-    if (decision.allow === true) return next()
+    if (decision.allow === true) {
+      // 数据范围：带路径的文件类工具才检查，其它工具不猜参数形状。
+      const filePath = exec?.args?.path ?? exec?.args?.file_path ?? exec?.args?.filePath
+      if (filePath !== undefined && withinDataScope(bot, filePath) === false) {
+        audit.write({
+          kind: 'data-deny',
+          code: 'E_DATA_DENIED',
+          botId: bot.id,
+          botName: bot.name,
+          tool: toolName,
+          message: `数据范围外：${String(filePath)}`,
+          hint: `allowedData=${JSON.stringify(bot.allowedData ?? [])}`,
+        })
+        return { kind: 'deny', reason: `数据范围外：${String(filePath)}（E_DATA_DENIED）` }
+      }
+      return next()
+    }
 
     audit.write({
       kind: 'tool-deny',

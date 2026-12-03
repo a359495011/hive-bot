@@ -1071,6 +1071,7 @@ export function apply(ctx, config = {}) {
       provider: { type: 'string', description: '模型 provider，省略用默认路由。' },
       model: { type: 'string', description: '模型 id，省略用默认路由。' },
       allowedTools: { type: 'array', items: { type: 'string' }, description: '作用域工具白名单，例如 ["hive_message"]；不配即全部拒绝（默认拒绝）。' },
+      allowedData: { type: 'array', items: { type: 'string' }, description: '数据范围白名单（目录前缀）；不配即不限制，配了则文件类工具路径必须在范围内。' },
       workbookPath: { type: 'string', description: '工作册路径（相对工作区或绝对路径）。文件缺失/为空/超 8000 字都会拒绝创建；内容会拼到 instructions 尾部作为法则。' },
     },
     output: {
@@ -1501,6 +1502,7 @@ export function apply(ctx, config = {}) {
       model: { type: 'string', description: '新模型 id。' },
       tags: { type: 'array', items: { type: 'string' }, description: '分组标签，整体替换。' },
       allowedTools: { type: 'array', items: { type: 'string' }, description: '作用域工具白名单，例如 ["hive_message"]；不配即全部拒绝。' },
+      allowedData: { type: 'array', items: { type: 'string' }, description: '数据范围白名单（目录前缀）；不配即不限制。' },
     },
     output: {
       schema: {
@@ -1523,6 +1525,7 @@ export function apply(ctx, config = {}) {
         ...args?.model === undefined ? {} : { model: args.model },
         ...args?.tags === undefined ? {} : { tags: args.tags },
         ...args?.allowedTools === undefined ? {} : { allowedTools: args.allowedTools },
+        ...args?.allowedData === undefined ? {} : { allowedData: args.allowedData },
       })
       return { id: bot.id, name: bot.name, instructions: bot.instructions, tags: bot.tags ?? [] }
     },

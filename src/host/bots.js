@@ -87,6 +87,7 @@ export class BotManager {
       name: bot.name,
       instructions: bot.instructions ?? '',
       tags: bot.tags ?? [],
+      allowedData: Array.isArray(bot.allowedData) ? bot.allowedData : [],
       model: this.modelOf(bot),
       status: this.statusOf(bot),
       online: bot.offline !== true,
@@ -180,6 +181,9 @@ export class BotManager {
     if (patch.allowedTools !== undefined) {
       bot.allowedTools = Array.isArray(patch.allowedTools) ? patch.allowedTools.map(String) : []
     }
+    if (patch.allowedData !== undefined) {
+      bot.allowedData = Array.isArray(patch.allowedData) ? patch.allowedData.map(String) : []
+    }
     if (patch.tags !== undefined) {
       bot.tags = [...new Set(patch.tags.map(tag => String(tag).trim()).filter(Boolean))]
     }
@@ -219,6 +223,7 @@ export class BotManager {
         : `${baseInstructions}\n\n---\n\n${workbookText}`,
       ...workbookPath === '' ? {} : { workbookPath },
       allowedTools: Array.isArray(input.allowedTools) ? input.allowedTools.map(String) : [],
+      allowedData: Array.isArray(input.allowedData) ? input.allowedData.map(String) : [],
       model: {
         ...this.defaults.model,
         ...input.provider !== undefined ? { provider: input.provider } : {},
