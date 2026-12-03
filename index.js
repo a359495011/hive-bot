@@ -1314,7 +1314,7 @@ export function apply(ctx, config = {}) {
         type: 'text',
         text: value.count === 0
           ? '没有匹配的历史规则'
-          : `找到 ${value.count} 条：\n` + value.rules.map(r => `- [${r.confidence}] ${r.hookPattern}（${r.scene} / ${r.owner}）`).join('\n'),
+          : `找到 ${value.count} 条：\n` + value.rules.map(r => `- [${r.confidence}] ${r.hookPattern}（${r.industry} / ${r.scene} / ${r.owner}）`).join('\n'),
       }],
     },
     async execute(args) {
