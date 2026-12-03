@@ -15,7 +15,7 @@ const queue = { enqueue: (bot, input) => { captured.push(input); return { accept
 const log = { info() {}, warn() {} }
 
 const groups = new GroupService(bots, store, { queue }, log)
-groups.create({ name: '测试群', members: ['甲', '乙'] })
+groups.create({ name: '测试群', members: ['甲', '乙'], protocol: 'legacy' })
 
 const before = captured.length
 const result = await groups.post({ group: '测试群', text: '@乙 你看下', fromBot: '甲', kind: 'visible' })

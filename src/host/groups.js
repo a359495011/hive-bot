@@ -95,7 +95,7 @@ export class GroupService {
   }
 
   /** 建群。成员按名字解析成 botId。 */
-  create({ name, members, avatar, tagline }) {
+  create({ name, members, avatar, tagline, protocol }) {
     const state = this.state()
     const groupName = String(name ?? '').trim()
     if (groupName === '') throw new Error('群名不能为空')
@@ -118,6 +118,8 @@ export class GroupService {
       avatar: typeof avatar === 'string' ? avatar.slice(0, 4) : '',
       color: colorForName(groupName),
       tagline: typeof tagline === 'string' ? tagline.slice(0, 20) : '',
+      // 协议：v2 下 Bot 发言默认零唤醒（要委派必须显式 call）；legacy 保持旧行为。
+      protocol: protocol === 'legacy' ? 'legacy' : 'v2',
     }
     state.groups.push(group)
     this.store.save(state)
@@ -135,6 +137,7 @@ export class GroupService {
       avatar: group.avatar ?? '',
       color: group.color ?? colorForName(group.name),
       tagline: group.tagline ?? '',
+      protocol: group.protocol ?? 'legacy',
     }))
   }
 
@@ -181,8 +184,11 @@ export class GroupService {
     const fromBot = input.fromBot === undefined ? undefined : this.bots.find(input.fromBot)
     if (input.fromBot !== undefined && fromBot === undefined) throw new Error(`团队里没有这个 Bot：${input.fromBot}`)
 
+    // 协议：v2 群里 Bot 默认只发言不唤醒；legacy 群保持旧行为。
+    const kind = input.kind ?? (group.protocol === 'v2' && fromBot !== undefined ? 'visible' : undefined)
+
     // visible：只进账本、零唤醒。正文里的 @ 不产生任何投递。
-    if (input.kind === 'visible') {
+    if (kind === 'visible') {
       const visible = {
         id: `msg-${randomUUID().slice(0, 10)}`,
         groupId: group.id,
@@ -200,10 +206,10 @@ export class GroupService {
     const explicitTargets = () => (Array.isArray(input.to) ? input.to : [])
       .map(String).filter(name => memberNames.includes(name))
     let decision
-    if (input.kind === 'call' || input.kind === 'result') {
+    if (kind === 'call' || kind === 'result') {
       const targets = explicitTargets()
-      if (targets.length === 0) throw new Error(`${input.kind} 必须指定 to（群内成员：${memberNames.join('、')}）`)
-      decision = { targets, reason: input.kind }
+      if (targets.length === 0) throw new Error(`${kind} 必须指定 to（群内成员：${memberNames.join('、')}）`)
+      decision = { targets, reason: kind }
     } else {
       decision = routeDecision({ text, members: memberNames, fromBotName: fromBot?.name })
     }
@@ -212,7 +218,7 @@ export class GroupService {
     const tokens = mentionTokens(text)
     const knownTokens = tokens.filter(token => memberNames.includes(token))
     // call/result 的收件人只认 to；正文 @ 不参与路由，也就没有「@ 错人」可言。
-    const misrouted = (input.kind === 'call' || input.kind === 'result')
+    const misrouted = (kind === 'call' || kind === 'result')
       ? undefined
       : (decision.reason !== 'mention' && tokens.length > 0
         ? (knownTokens.length === 0 ? 'unmatched-mention' : 'self-mention')
@@ -228,7 +234,7 @@ export class GroupService {
       hops: fromBot === undefined ? 0 : 1,
       traceId: `trace-${randomUUID().slice(0, 8)}`,
       ...input.priority === undefined ? {} : { priority: input.priority },
-      ...input.kind === undefined ? {} : { kind: String(input.kind) },
+      ...kind === undefined ? {} : { kind: String(kind) },
       ...input.callId === undefined ? {} : { callId: String(input.callId) },
       createdAt: Date.now(),
     }
