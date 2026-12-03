@@ -179,6 +179,20 @@ export class GroupService {
     const fromBot = input.fromBot === undefined ? undefined : this.bots.find(input.fromBot)
     if (input.fromBot !== undefined && fromBot === undefined) throw new Error(`团队里没有这个 Bot：${input.fromBot}`)
 
+    // visible：只进账本、零唤醒。正文里的 @ 不产生任何投递。
+    if (input.kind === 'visible') {
+      const visible = {
+        id: `msg-${randomUUID().slice(0, 10)}`,
+        groupId: group.id,
+        from: fromBot === undefined ? { kind: 'human' } : { kind: 'bot', botId: fromBot.id, name: fromBot.name },
+        text, mentions: [], route: 'visible', kind: 'visible', hops: 0,
+        traceId: `trace-${randomUUID().slice(0, 8)}`, createdAt: Date.now(),
+      }
+      state.messages.push(visible)
+      this.store.save(state)
+      return { message: visible, deliveries: [], note: 'visible：只记账，不唤醒' }
+    }
+
     const memberNames = group.members.map(id => this.bots.find(id)?.name).filter(Boolean)
     const decision = routeDecision({ text, members: memberNames, fromBotName: fromBot?.name })
 
