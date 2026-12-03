@@ -595,6 +595,30 @@ export class TurnQueue {
     return this.bucket(bot.id).find(task => task.state === TaskState.INFLIGHT)
   }
 
+  /**
+   * 回合结束记一次进展签名：
+   * 同一签名连续出现 → stagnationCount+1；变了就清零。
+   * 连续 3 次相同即标 stagnation（告警，不自动中止）。
+   */
+  noteProgress(bot, signature) {
+    const task = this.inflightOf(bot)
+    if (task === undefined) return undefined
+    if (task.progressSignature === signature) {
+      task.stagnationCount = (task.stagnationCount ?? 0) + 1
+    } else {
+      task.progressSignature = signature
+      task.stagnationCount = 0
+      task.stagnation = false
+    }
+    task.lastProgressAt = Date.now()
+    if (task.stagnationCount >= 3) {
+      task.stagnation = true
+      this.log.warn('进展停滞：%s（同一签名连续 %d 次）', bot.name, task.stagnationCount)
+    }
+    this.store.save(this.state())
+    return task
+  }
+
   isBusy(bot) {
     return this.bots.statusOf(bot) === 'running'
   }

@@ -184,18 +184,50 @@ export function apply(ctx, config = {}) {
   })
 
   // 守卫的数据源：会话事件流
+  // 进展签名：同一 Bot 连续产出同样内容 → 判停滞（不只看时间）。
+  const progress = new Map()
+  const progressOf = sessionId => {
+    let item = progress.get(sessionId)
+    if (item === undefined) { item = { tools: [], text: '' }; progress.set(sessionId, item) }
+    return item
+  }
+  const signatureOf = item => {
+    const source = `${item.tools.join('|')}#${item.text.slice(-400)}`
+    let hash = 0x811c9dc5
+    for (let i = 0; i < source.length; i++) { hash ^= source.charCodeAt(i); hash = Math.imul(hash, 0x01000193) }
+    return (hash >>> 0).toString(16)
+  }
+
   ctx.on('session/event', (session, event) => {
     const sessionId = session?.id
     if (typeof sessionId !== 'string') return
     const bot = bots.findBySession(sessionId)
     if (bot === undefined) return
-    if (event?.type === 'turn/start') { guard.onTurnStart(sessionId); return }
+    if (event?.type === 'turn/start') {
+      guard.onTurnStart(sessionId)
+      progress.set(sessionId, { tools: [], text: '' })
+      return
+    }
+    if (event?.type === 'assistant/message') {
+      const blocks = event.data?.message?.content
+      if (Array.isArray(blocks)) {
+        const text = blocks.filter(block => block?.type === 'text').map(block => block.text).join('\n')
+        if (text !== '') progressOf(sessionId).text += text
+      }
+      return
+    }
     if (event?.type === 'tool/call') {
       guard.onToolCall(sessionId, event.data?.name, event.data?.arguments)
+      progressOf(sessionId).tools.push(String(event.data?.name ?? ''))
       return
     }
     if (event?.type === 'tool/result') {
       guard.onToolResult(sessionId, event.data?.message?.isError === true)
+      return
+    }
+    if (event?.type === 'turn/end') {
+      queue.noteProgress(bot, signatureOf(progressOf(sessionId)))
+      progress.delete(sessionId)
       return
     }
     if (event?.type === 'step/end') guard.onStepEnd(sessionId)
