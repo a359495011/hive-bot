@@ -50,9 +50,11 @@
         "supersedes:rule-self-mx6ydtx5-2",
         "supersedes:rule-self-mx6ydty5-3"
       ],
-      "confidence": "draft",
+      "confidence": "validated",
       "createdAt": 1796265979681,
-      "note": "三条都是同一条根：把'看起来对'当成'验过'"
+      "note": "三条都是同一条根：把'看起来对'当成'验过'",
+      "promotedAt": 1796266021755,
+      "promotedNote": "12-02/03 三次同源事故（schema 未预演、沙箱用管道、退出码当验收）合并；已作为长期纪律"
     }
   ]
 }
