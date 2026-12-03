@@ -86,6 +86,10 @@ export class TurnQueue {
     this.unreachableMs = options?.unreachableMs ?? UNREACHABLE_MS
     this.agingMs = options?.agingMs ?? AGING_MS
     this.quotaEvery = options?.quotaEvery ?? QUOTA_EVERY
+    /** 认领方身份：认领凭据要能分清「本机」与「别人」，双宿主时靠它判活认领。 */
+    this.hostId = options?.hostId ?? 'host-local'
+    /** 认领租约：超过这个时长没结算，别人可接管（防持有者崩溃把任务永久锁死）。 */
+    this.claimLeaseMs = options?.claimLeaseMs ?? 10 * MINUTE
     /** 群回复回填钩子：({task, reply}) => void；不注册就只走原有投递语义。 */
     this.onGroupReply = typeof options?.onGroupReply === 'function' ? options.onGroupReply : undefined
     /** true 时低档老化可越过 foreground（会破坏「FG 必须最先」的验收口径） */
@@ -153,6 +157,67 @@ export class TurnQueue {
     return true
   }
 
+  /**
+   * 护栏 5：带凭据与版本认领（乐观锁）。
+   *
+   * - 同一任务同一时刻只允许一个**活**认领：别的持有者租约未过期就拒绝（already-claimed）；
+   * - `expectedRevision` 与当前 revision 不符 → 放弃认领（revision-mismatch），
+   *   说明读到的这条已经被别人改过，不能按旧快照动手；
+   * - 成功写 `claimToken / claimedRevision / claimOwner / claimedAt / claimState=active`，
+   *   并**立即落盘**：第二个宿主读到的就是已认领，而不是凭内存碰运气。
+   *
+   * 注意 `claimedRevision` 记的是认领**前**的版本；随后的状态迁移会把 revision 再 +1。
+   *
+   * @param {object} task
+   * @param {{token?:string, owner?:string, expectedRevision?:number}} [options]
+   * @returns {{ok:true, token:string}|{ok:false, reason:string}}
+   */
+  claim(task, options = {}) {
+    if (task === undefined) return { ok: false, reason: 'no-task' }
+    const owner = options.owner ?? this.hostId
+    const expected = options.expectedRevision
+    if (expected !== undefined && task.revision !== expected) {
+      this.log.warn('放弃认领：%s 版本不符（期望 %d，实际 %d）', task.workId ?? task.id, expected, task.revision)
+      return { ok: false, reason: 'revision-mismatch' }
+    }
+    if (task.claimState === 'active' && task.claimOwner !== owner) {
+      const age = Date.now() - (task.claimedAt ?? 0)
+      if (age < this.claimLeaseMs) {
+        this.log.warn(
+          '放弃认领：%s 已被 %s 持有（租约剩 %ds）',
+          task.workId ?? task.id,
+          task.claimOwner ?? 'unknown',
+          Math.ceil((this.claimLeaseMs - age) / 1000),
+        )
+        return { ok: false, reason: 'already-claimed' }
+      }
+      this.log.warn('认领租约过期，接管：%s（原持有者 %s）', task.workId ?? task.id, task.claimOwner ?? 'unknown')
+    }
+    const token = options.token
+      ?? `claim-${owner}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+    task.claimToken = token
+    task.claimedRevision = task.revision ?? 1
+    task.claimOwner = owner
+    task.claimedAt = Date.now()
+    task.claimState = 'active'
+    this.store.save(this.state())
+    return { ok: true, token }
+  }
+
+  /**
+   * 释放认领：任务结算/失败/重排时把凭据置为已结束。
+   * 保留 token 与 claimedRevision 供反查，只改 `claimState`，不清痕迹。
+   * @param {object} task
+   * @param {string} [state] - settled / failed / discarded / released / cancelled / orphan / stale
+   * @returns {boolean} 是否真的释放了一条活认领
+   */
+  releaseClaim(task, state = 'released') {
+    if (task === undefined || task.claimState !== 'active') return false
+    task.claimState = state
+    task.claimReleasedAt = Date.now()
+    return true
+  }
+
   /** 7. 重启扫描：queued / inflight → 移入独立的 orphans 池（不裁剪、不丢）。 */
   restore() {
     const state = this.state()
@@ -183,6 +248,8 @@ export class TurnQueue {
     for (const task of leftovers) {
       task.state = TaskState.ORPHAN
       task.needsVerification = true   // 重启残留：状态未知，先标待核实，不谎报完成
+      // 护栏 5：宿主机重启后原认领已经没有执行者，标 stale 但保留凭据供反查。
+      if (task.claimState === 'active') task.claimState = 'stale'
       task.error = 'orphan: 宿主在投递完成前退出'
       task.orphanedAt = Date.now()
       state.orphans.push(task)
@@ -253,6 +320,7 @@ export class TurnQueue {
 
     const was = live.state
     live.state = TaskState.CANCELLED
+    this.releaseClaim(live, 'cancelled')
     live.revision = (live.revision ?? 1) + 1
     live.updatedAt = Date.now()
     live.cancelledAt = Date.now()
@@ -588,19 +656,23 @@ export class TurnQueue {
   }
 
   /**
-   * 认领下一个任务：选中 + 迁移到 inflight 一步完成。
+   * 认领下一个任务：选中 + 迁到 inflight 一步完成。
    * 对应 DS Bot 的 `claimReady`（DELETE 成功即认领）——语义上「认领即状态迁移」，
-   * 认领方是唯一有权投递它的人。
+   * 认领方是唯一有权投递它的人。认证由 `claim()` 负责（凭据 + 版本），
+   * 认领失败就不动这条任务，等下一次边界。
    * @param {object} bot
+   * @param {{token?:string, owner?:string, expectedRevision?:number}} [options]
    * @returns {object|undefined}
    */
-  claimNext(bot) {
+  claimNext(bot, options = {}) {
     const bypassCandidate = this.bucket(bot.id).find(task => task.state === TaskState.QUEUED && task.bypass === true)
     if (bypassCandidate === undefined && this.inflightOf(bot) !== undefined) return undefined
     const task = this.pickNext(this.bucket(bot.id))
     if (task === undefined) return undefined
     if ((task.nextAttemptAt ?? 0) > Date.now()) return undefined
 
+    const claimed = this.claim(task, options)
+    if (!claimed.ok) return undefined
     this.transition(task, TaskState.INFLIGHT)
     task.attempts += 1
     task.inflightAt = Date.now()
@@ -676,10 +748,12 @@ export class TurnQueue {
           claimed.state = TaskState.DISCARDED
           claimed.discardedAt = Date.now()
           claimed.discardReason = 'attempts-exhausted'
+          this.releaseClaim(claimed, 'discarded')
           this.settleWaiter(claimed, 'discarded')
           this.log.warn('尝试 %d 次仍失败 → discarded：%s', claimed.attempts, bot.name)
         } else {
           claimed.state = TaskState.QUEUED
+          this.releaseClaim(claimed, 'released')
           const wait = Math.min(BACKOFF_BASE_MS * 2 ** Math.max(0, claimed.attempts - 1), BACKOFF_CAP_MS)
           claimed.nextAttemptAt = Date.now() + wait
           this.log.warn('投递失败（第 %d 次），%dms 后重试：%s', claimed.attempts, wait, String(result.error))
@@ -690,6 +764,7 @@ export class TurnQueue {
       if (wantsGroupReply) this.bots.dropReplyWaiter?.(bot.sessionId, claimed.id)
       claimed.error = String(error)
       claimed.state = claimed.attempts >= MAX_ATTEMPTS ? TaskState.DISCARDED : TaskState.QUEUED
+      this.releaseClaim(claimed, claimed.state === TaskState.DISCARDED ? 'discarded' : 'released')
     } finally {
       this.locked.delete(bot.id)
       this.store.save(this.state())
@@ -721,6 +796,7 @@ export class TurnQueue {
           if (offline) {
             if (now - lastProgress < this.unreachableMs) continue
             task.state = TaskState.FAILED
+            this.releaseClaim(task, 'failed')
             this.settleWaiter(task, 'failed')
             task.error = 'unreachable'
             task.timedOutAt = now
@@ -730,6 +806,7 @@ export class TurnQueue {
           }
           if (!gateOpen || now - lastProgress < this.stalledMs) continue
           task.state = TaskState.FAILED
+          this.releaseClaim(task, 'failed')
           this.settleWaiter(task, 'failed')
           task.error = 'stalled'
           task.timedOutAt = now
@@ -743,6 +820,7 @@ export class TurnQueue {
         if (offline) {
           if (now - task.createdAt < this.unreachableMs) continue
           task.state = TaskState.FAILED
+          this.releaseClaim(task, 'failed')
           this.settleWaiter(task, 'failed')
           task.error = 'unreachable'
           task.timedOutAt = now
@@ -755,6 +833,7 @@ export class TurnQueue {
         // 可达：门控打开 + 600 秒无进展 才判 stalled
         if (!gateOpen || now - lastProgress < this.stalledMs) continue
         task.state = TaskState.FAILED
+        this.releaseClaim(task, 'failed')
         this.settleWaiter(task, 'failed')
         task.error = 'stalled'
         task.timedOutAt = now
@@ -804,6 +883,7 @@ export class TurnQueue {
       && task.state !== TaskState.CANCELLED)
     for (const task of leftovers) {
       task.state = TaskState.ORPHAN
+      this.releaseClaim(task, 'orphan')
       task.error = reason
       task.orphanedAt = Date.now()
       this.settleWaiter(task, 'orphan', { error: reason })
@@ -884,6 +964,7 @@ export class TurnQueue {
       if (task.state !== TaskState.DELIVERED) continue
       this.transition(task, TaskState.SETTLED)
       task.settledAt = Date.now()
+      this.releaseClaim(task, 'settled')
       changed = true
       this.settleWaiter(task, 'settled')
     }
