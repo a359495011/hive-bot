@@ -139,6 +139,17 @@ export function apply(ctx, config = {}) {
   const waits = new WaitGraph(store, log)
   // 群路由延迟取等待图：groups 先构造，waits 后构造。
   waitsRef = waits
+
+  // 护栏 7：重启后补投未消费的群投递（每条 work 一次；失败只告警）。
+  try {
+    const replayed = queue.replayOrphans({
+      unconsumedFor: query => groups.unconsumedFor(query),
+      findBot: id => (id === undefined ? undefined : bots.find(id)),
+    })
+    if (replayed > 0) log.info('重启重放：补投 %d 条未消费投递', replayed)
+  } catch (error) {
+    log.warn('重启重放失败：%s', String(error?.message ?? error))
+  }
   bots.attachQueue(queue)
   const knowledge = new KnowledgeStore(join(dshHome, 'hivebot'), log)
 

@@ -273,6 +273,39 @@ export class TurnQueue {
     this.store.save(state)
   }
 
+  /**
+   * 护栏 7：重启重放。对未消费的群投递补投一次（每条 work 只补一次）。
+   * 由 index.js 在 groups 就绪后调用；不传回调就是空操作。
+   */
+  replayOrphans({ unconsumedFor, findBot } = {}) {
+    if (typeof unconsumedFor !== 'function') return 0
+    const state = this.state()
+    let replayed = 0
+    for (const task of state.orphans) {
+      if (task.replayed === true) continue
+      if (task.groupId === undefined || task.workId === undefined || typeof task.lastConsumedSeq !== 'number') continue
+      const pending = unconsumedFor({
+        workId: task.workId, groupId: task.groupId, lastConsumedSeq: task.lastConsumedSeq,
+      })
+      if (!Array.isArray(pending) || pending.length === 0) continue
+      const bot = typeof findBot === 'function' ? findBot(task.targetBotId) : undefined
+      if (bot === undefined) continue
+      const text = pending.map(item => item.text).filter(Boolean).join('\n\n')
+      if (text === '') continue
+      const result = this.enqueue(bot, {
+        text,
+        messageId: `replay-${task.workId}`,
+        groupId: task.groupId,
+        priority: task.priority ?? 'interactive',
+        bypass: true,
+      })
+      task.replayed = true
+      if (result.accepted) replayed += 1
+    }
+    if (replayed > 0) this.store.save(state)
+    return replayed
+  }
+
   /** 5. 计数。orphan 从独立池统计。 */
   counts() {
     const state = this.state()
