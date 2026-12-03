@@ -605,6 +605,20 @@ export function apply(ctx, config = {}) {
                 const remote = req.socket?.remoteAddress ?? ''
                 const loopback = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1'
                 if (!loopback) return panelReply(res, 403, { ok: false, code: ErrorCode.PANEL_FORBIDDEN, message: '面板只允许本机访问', hint: '' })
+                // Host / Origin 校验：防 DNS rebinding 与跨站写。同源页面不受影响。
+                const hostHeader = String(req.headers.host ?? '')
+                const hostIsLocal = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(hostHeader)
+                if (!hostIsLocal) {
+                  return panelReply(res, 403, { ok: false, code: ErrorCode.PANEL_FORBIDDEN, message: 'Host 不是本机', hint: '用 127.0.0.1 / localhost 打开界面' })
+                }
+                const originHeader = req.headers.origin
+                if (originHeader !== undefined) {
+                  let originHost = ''
+                  try { originHost = new URL(String(originHeader)).host } catch { originHost = '' }
+                  if (originHost !== hostHeader) {
+                    return panelReply(res, 403, { ok: false, code: ErrorCode.PANEL_FORBIDDEN, message: 'Origin 与 Host 不一致', hint: '只接受同源写入' })
+                  }
+                }
                 // 写者租约：没抢到锁的宿主只读，任何写动作都不放行（fail-closed）。
                 if (store.readOnly) {
                   return panelReply(res, 409, {
