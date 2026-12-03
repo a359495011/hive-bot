@@ -257,6 +257,27 @@ export function apply(ctx, config = {}) {
       stats.chars += item.text.length
       stats.updatedAt = Date.now()
       bot.contextStats = stats
+      // steward-lite：过线且无结构化信号时生成 checkpoint（默认关闭，开关 HIVE_STEWARD=1）。
+      const threshold = Number(process.env.HIVE_CHECKPOINT_CHARS ?? 60000)
+      if (process.env.HIVE_STEWARD === '1' && bot.checkpointing !== true && stats.chars >= threshold) {
+        bot.checkpointing = true
+        const prompt = '【系统请求，不是用户消息】请把上面的对话压缩成一段 checkpoint：'
+          + '1) 用户与别的 Bot 说过的话会逐字保留，不要复制；'
+          + '2) 已有旧 checkpoint 就合并，留仍为真的、丢过时的；'
+          + '3) 必须列出「未完成的事」与「等用户回答的问题」；'
+          + '4) 语言跟随用户；只输出摘要，不写前言、不调工具。'
+        void bots.send({ botId: bot.id, text: prompt, timeoutMs: 60000 }).then(result => {
+          const summary = String(result?.reply ?? '').trim()
+          if (summary === '') return
+          const list = Array.isArray(bot.checkpoints) ? bot.checkpoints : []
+          list.push({ at: Date.now(), rounds: stats.rounds, chars: stats.chars, summary: summary.slice(0, 4000) })
+          bot.checkpoints = list.slice(-5)
+          bot.contextStats = { rounds: 0, chars: 0, updatedAt: Date.now() }
+          try { store.save(store.state) } catch { /* 落盘失败不影响 */ }
+          log.info('checkpoint 已生成：%s（%d 字）', bot.name, summary.length)
+        }).catch(error => log.warn('checkpoint 生成失败：%s', String(error?.message ?? error)))
+          .finally(() => { bot.checkpointing = false })
+      }
       try { store.save(store.state) } catch { /* 落盘失败不影响回合 */ }
       progress.delete(sessionId)
       return
