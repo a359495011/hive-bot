@@ -29,7 +29,7 @@ import { AuditLog } from './src/host/audit.js'
 import { MemoryStore } from './src/host/memory.js'
 import { LedgerStore } from './src/host/ledger.js'
 import { SecretStore } from './src/host/secrets.js'
-import { availableBytes } from './src/host/budget.js'
+import { availableBytes, trimToBytes, MAX_ENTRY_BYTES } from './src/host/budget.js'
 import { createToolGate } from './src/host/tool-gate.js'
 import { ErrorCode } from './src/host/errors.js'
 
@@ -283,9 +283,11 @@ export function apply(ctx, config = {}) {
           const list = Array.isArray(bot.checkpoints) ? bot.checkpoints : []
           // 质量标记：没提「未完成/待答」的摘要标 unverified，不丢、只降级。
           const looksComplete = /未完成|待答|等待|待办|问题/.test(summary)
+          const trimmed = trimToBytes(summary, MAX_ENTRY_BYTES)
           list.push({
             at: Date.now(), rounds: stats.rounds, chars: stats.chars,
-            summary: summary.slice(0, 4000),
+            summary: trimmed.text,
+            truncated: trimmed.truncated,
             quality: looksComplete ? 'ok' : 'unverified',
           })
           bot.checkpoints = list.slice(-5)
