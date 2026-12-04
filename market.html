@@ -37,8 +37,10 @@ async function load() {
     document.getElementById('list').innerHTML = packs.length === 0
       ? '<div class="empty">还没有上架的编制包。</div>'
       : packs.map(p => '<div class="pack"><b>' + (p.name || p.id || '未命名') + '</b>'
-          + (p.version ? '<span class="tag">v' + p.version + '</span>' : '')
-          + '<p>' + (p.description || p.summary || '（无描述）') + '</p></div>').join('')
+          + (p.pack_version ? '<span class="tag">v' + p.pack_version + '</span>' : '')
+          + (p.industry ? '<span class="tag">' + p.industry + '</span>' : '')
+          + '<p>' + (p.botCount ?? 0) + ' 个岗位 · ' + (p.groupCount ?? 0) + ' 个群 · ' + (p.workflowCount ?? 0) + ' 条工作流'
+          + (p.bytes ? ' · ' + Math.round(p.bytes / 1024) + ' KB' : '') + '</p></div>').join('')
   } catch (e) {
     document.getElementById('list').textContent = '读取失败：' + e.message
   }

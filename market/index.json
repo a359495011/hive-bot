@@ -2,27 +2,98 @@
   "source": {
     "name": "Hive 编制包源",
     "version": 1,
-    "updated_at": "2026-12-02T17:01:01.521Z",
-    "base_url": "https://example.com/packs"
+    "updated_at": "2026-12-04T09:55:21.483Z",
+    "base_url": ""
   },
   "packs": [
     {
       "id": "001",
-      "name": "商务+客服",
-      "industry": "电商",
+      "name": "学习组",
+      "industry": "小学家庭辅导",
       "pack_version": 1,
-      "min_hivebot_version": "0.2.0",
-      "path": "电商/001-商务+客服.hive-pack.json",
-      "url": "https://example.com/packs/电商/001-商务+客服.hive-pack.json",
-      "bytes": 4396,
-      "sha256": "f633cccee3a164339fc6551d489231b7687777cacb42ee7444a4caf6fe6200a6",
-      "botCount": 3,
-      "groupCount": 2,
-      "workflowCount": 2,
-      "botNames": ["商务", "客服", "客服质检"],
-      "groupNames": ["商务线", "客服线"],
-      "workflowNames": ["达人触达", "客服转人工"],
-      "status": "验过可用"
+      "min_hivebot_version": "0.3.0",
+      "path": "001-学习组.hive-pack.json",
+      "url": "",
+      "bytes": 3583,
+      "sha256": "67bf30a648ace062cb28756209d0fcc366d4bf5a9408a74474522d475ceabbbe",
+      "botCount": 5,
+      "groupCount": 1,
+      "workflowCount": 1,
+      "botNames": [
+        "学习主管",
+        "错题",
+        "计划",
+        "家长",
+        "审核"
+      ],
+      "groupNames": [
+        "学习组"
+      ],
+      "workflowNames": [
+        "学习组·首单"
+      ],
+      "status": "自测生成"
+    },
+    {
+      "id": "002",
+      "name": "客服组",
+      "industry": "电商售后",
+      "pack_version": 1,
+      "min_hivebot_version": "0.3.0",
+      "path": "002-客服组.hive-pack.json",
+      "url": "",
+      "bytes": 5147,
+      "sha256": "7a3e24abb18689c503a5d564d2548ba8a9d849b7bf952a1a01022ad691adcede",
+      "botCount": 8,
+      "groupCount": 1,
+      "workflowCount": 1,
+      "botNames": [
+        "客服主管",
+        "售前",
+        "售后",
+        "物流",
+        "评价",
+        "话术",
+        "质检复核",
+        "合规审核"
+      ],
+      "groupNames": [
+        "客服组"
+      ],
+      "workflowNames": [
+        "客服组·首单"
+      ],
+      "status": "自测生成"
+    },
+    {
+      "id": "003",
+      "name": "文案组",
+      "industry": "内容生产",
+      "pack_version": 1,
+      "min_hivebot_version": "0.3.0",
+      "path": "003-文案组.hive-pack.json",
+      "url": "",
+      "bytes": 4694,
+      "sha256": "97dd4547358825afe29e480df3acdd7e0ef2f7c21aa5a0f887f439b9559366ed",
+      "botCount": 7,
+      "groupCount": 1,
+      "workflowCount": 1,
+      "botNames": [
+        "内容主管",
+        "选题",
+        "文案",
+        "剪辑",
+        "分发",
+        "内容质检",
+        "合规审核"
+      ],
+      "groupNames": [
+        "文案组"
+      ],
+      "workflowNames": [
+        "文案组·首单"
+      ],
+      "status": "自测生成"
     }
   ]
 }
