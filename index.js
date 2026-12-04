@@ -1516,7 +1516,8 @@ if (scope === 'group' && caller !== undefined && !(group.members ?? []).includes
             required: true,
             items: {
               type: 'object',
-              additionalProperties: false,
+              // Bot 对象会随版本增加字段（avatar/tags/sessionId 等），不锁死
+              additionalProperties: true,
               properties: {
                 id: { type: 'string', required: true },
                 name: { type: 'string', required: true },
