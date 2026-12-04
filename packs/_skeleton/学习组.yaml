@@ -1,4 +1,4 @@
-# 学习组骨架（宝妈场景，C+D 合并）
+# 学习组骨架（宝妈场景，质检与合规合并）
 id: study-kid
 title: 学习组
 scene: 小学家庭辅导
@@ -8,19 +8,22 @@ skeleton:
     duty: 接需求、派活、对家长一个口
     output: 周计划与简报
   build:
-    - { name: 错题, duty: 归因到知识点，不代写, output: 错题清单, sla: 10m }
-    - { name: 计划, duty: 把错题拆成每天 ≤15 分钟任务, output: 周计划, sla: 30m }
-    - { name: 家长, duty: 200 字周简报与老师沟通话术, output: 简报, sla: 30m }
+    - name: 错题
+      duty: 归因到知识点，不代写
+      output: 错题清单
+      sla: 10m
+    - name: 计划
+      duty: 把错题拆成每天不超过 15 分钟的任务
+      output: 周计划
+      sla: 30m
+    - name: 家长
+      duty: 200 字周简报与老师沟通话术
+      output: 简报
+      sla: 30m
   review:
     name: 审核
-    duty: 验「不代写、不承诺分数、不贴标签」三条红线（质检与合规合并）
-    output: 通过/打回 + 理由
+    duty: 验「不代写、不承诺分数、不贴标签」三条红线
+    output: 通过或打回 + 理由
     maxRejects: 2
-  guard: null   # 低频低风险场景不单独设合规位
-flow:
-  - lead → build
-  - build → review（不过回 build，≤2 次）
-  - review 通过 → lead 汇总给家长
 limits:
   maxMembers: 6
-notes: 宝妈场景岗位少、人少，两条门合并成一道，避免“养闲人”的观感
