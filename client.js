@@ -354,6 +354,14 @@ window.__ModuleLoader__.load({
         document.head.appendChild(styleTag)
         if (typeof ctx.effect === 'function') ctx.effect(() => () => styleTag.remove())
         // 面板内嵌工作台：点群直接在看板里打开，不跳窗口。
+        if (window.__hiveWbEscBound !== true) {
+          window.__hiveWbEscBound = true
+          document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Escape') return
+            var layer = document.getElementById('hive-wb')
+            if (layer) layer.style.display = 'none'
+          })
+        }
         window.__openHiveWorkbench = window.__openHiveWorkbench || function (groupId) {
           let host = document.getElementById('hive-wb')
           if (!host) {
