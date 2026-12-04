@@ -1127,6 +1127,9 @@
     if (__aside) __aside.style.display = 'none'
     var __brand = document.querySelector('.brand')
     if (__brand) __brand.style.display = 'none'
+    // 左栏已有「‹ DSH」，面板内不再重复放返回键
+    var __back = document.getElementById('backDsh')
+    if (__back) __back.style.display = 'none'
   }
   document.addEventListener('click', function (e) {
     if (e.target && e.target.id === 'newTeamBtn') {
