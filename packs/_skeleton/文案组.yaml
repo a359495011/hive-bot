@@ -1,0 +1,28 @@
+# 文案组骨架（内容获客）
+id: copywriting
+title: 文案组
+scene: 内容生产
+skeleton:
+  lead:
+    name: 内容主管
+    duty: 选题排期、派活、汇总，对外一个口
+    output: 排期表
+  build:
+    - { name: 选题, duty: 热点与选题池，给 3 个可拍方向, output: 选题清单, sla: 30m }
+    - { name: 文案, duty: 口播稿与标题，开头 3 秒有钩子, output: 脚本稿, sla: 60m }
+    - { name: 剪辑, duty: 分镜与粗剪，出竖屏成片, output: 成片文件, sla: 120m }
+    - { name: 分发, duty: 多账号发布与排期, output: 发布记录, sla: 30m }
+  review:
+    name: 内容质检
+    duty: 验内容与选题是否对题、人设是否崩
+    output: 通过/打回 + 理由
+    maxRejects: 2
+  guard:
+    name: 合规审核
+    duty: 极限词、违规表述一票否决
+    output: 通过与风险点
+flow:
+  - lead → build
+  - build → review（不过则回 build 重做，最多 2 次）
+  - review 通过 → guard
+  - guard 通过 → lead 汇总

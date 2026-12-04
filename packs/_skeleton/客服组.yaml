@@ -1,0 +1,31 @@
+# 抖店客服组骨架
+id: shop-service
+title: 客服组
+scene: 电商售后
+skeleton:
+  lead:
+    name: 客服主管
+    duty: 排班、接难单、汇总口径
+    output: 值班表与口径
+  build:
+    - { name: 售前, duty: 尺码材质与推荐答疑, output: 回话, sla: 10m }
+    - { name: 售后, duty: 退换货与补偿方案, output: 处理方案, sla: 30m }
+    - { name: 物流, duty: 查件催件与异常件, output: 处理结果, sla: 30m }
+    - { name: 评价, duty: 差评拦截与回评, output: 回评文案, sla: 60m }
+    - { name: 话术, duty: 沉淀标准话术、更新口径, output: 话术库更新, sla: 1d }
+  review:
+    name: 质检复核
+    duty: 抽检对话、纠偏打回
+    output: 通过/打回 + 理由
+    maxRejects: 2
+  guard:
+    name: 合规审核
+    duty: 禁用词与超权限承诺
+    output: 通过与风险点
+flow:
+  - lead → build
+  - build → review（不过回 build，≤2 次）
+  - review → guard
+  - guard → lead 汇总
+limits:
+  maxMembers: 12
