@@ -919,11 +919,11 @@ export function apply(ctx, config = {}) {
               // 极简创世界面：群列表 / 群历史 / 页面本体
               if (url.pathname === '/hive/debug/dom') {
                 try {
-                  if (method === 'POST') {
-                    const body = await readJsonBody(req)
-                    const line = JSON.stringify({ at: new Date().toISOString(), ...body }) + '\n'
+                  // GET ?payload=<encodeURIComponent(JSON)>：POST 会被面板动作分发接走
+                  const raw = url.searchParams.get('payload') ?? ''
+                  if (raw !== '') {
+                    const line = JSON.stringify({ at: new Date().toISOString(), ...JSON.parse(raw) }) + '\n'
                     appendFileSync(join(hiveHome, 'dom-probe.jsonl'), line, 'utf8')
-                    return panelReply(res, 200, { ok: true })
                   }
                   return panelReply(res, 200, { ok: true })
                 } catch (error) {

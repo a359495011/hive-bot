@@ -476,16 +476,8 @@ window.__ModuleLoader__.load({
               .filter(node => /工作区|会话|插件|自动化任务/.test(String(node.textContent || '')) && node.children.length > 0)
               .slice(0, 12)
               .map(node => ({ ...pick(node), parent: node.parentElement ? pick(node.parentElement) : null }))
-            fetch('/hive/debug/dom', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({
-                roots,
-                hits,
-                layoutKeys: Object.keys(ctx.layout ?? {}).map(key => [key, typeof ctx.layout[key]]),
-                ctxKeys: Object.keys(ctx ?? {}).filter(key => /layout|ui|shell|nav|view/i.test(key)),
-              }),
-            }).catch(() => {})
+            const payload = encodeURIComponent(JSON.stringify({ roots, hits, layoutKeys: Object.keys(ctx.layout ?? {}).map(key => [key, typeof ctx.layout[key]]), ctxKeys: Object.keys(ctx ?? {}).filter(key => /layout|ui|shell|nav|view/i.test(key)) }))
+            fetch('/hive/debug/dom?payload=' + payload, { headers: { accept: 'application/json' } }).catch(() => {})
           } catch { /* 探针失败不影响功能 */ }
         }
         setTimeout(probeDom, 3000)
