@@ -455,11 +455,36 @@ window.__ModuleLoader__.load({
               // 只换左栏：点团队不切主区域
             })
           }
-          box.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin:2px 4px 10px">'
-            + '<span style="font-weight:600;font-size:14px">HiveBot</span>'
-            + '<span data-exit style="cursor:pointer;font-size:12px;color:#8a8578;border:1px solid #e6e1d6;border-radius:8px;padding:1px 8px">‹ DSH</span>'
-            + '</div>'
-            + teams.map(t => `<div data-team="${t.id}" data-name="${t.name}" style="display:flex;gap:8px;align-items:center;padding:7px 8px;border-radius:8px;cursor:pointer"><span style="width:6px;height:6px;background:#3aa675;border-radius:50%"></span><span style="flex:1">${t.name}</span><span style="opacity:.5;font-size:11px">${t.count}</span></div>`).join('')
+          const collapsed = new Set()
+          const render = () => {
+            const head = '<div style="display:flex;align-items:center;gap:12px;padding:14px 10px 10px">'
+              + '<img src="/hive/assets/avatar-whale-final.png" style="width:52px;height:52px;border-radius:14px;object-fit:cover">'
+              + '<div><div style="font-weight:700;font-size:15px;letter-spacing:.5px">HIVEBOT</div>'
+              + '<div style="font-size:11px;color:#6f6b60;background:#e9e5d9;border-radius:999px;padding:1px 8px;display:inline-block;margin-top:4px">总协调主管</div></div>'
+              + '<span data-exit style="margin-left:auto;cursor:pointer;font-size:12px;color:#8a8578;border:1px solid #e6e1d6;border-radius:8px;padding:1px 8px">‹ DSH</span>'
+              + '</div>'
+            return head + teams.map(t => {
+              const open = !collapsed.has(t.id)
+              const groupRow = '<div data-group="' + t.id + '" style="display:flex;align-items:center;gap:8px;padding:8px;cursor:pointer;font-weight:600">'
+                + '<span style="width:12px;display:inline-block">' + (open ? '▾' : '▸') + '</span>'
+                + '<span style="flex:1">' + t.name + '</span><span style="opacity:.5;font-size:11px">' + t.count + '</span></div>'
+              const members = open ? (t.members || []).map(m => '<div style="display:flex;align-items:center;gap:8px;padding:5px 8px 5px 28px">'
+                + '<span style="width:26px;height:26px;border-radius:8px;background:#eef4fa;color:#2f6f9f;display:flex;align-items:center;justify-content:center;font-size:12px">' + String(m).slice(0, 2) + '</span>'
+                + '<span style="flex:1;font-size:13px">' + m + '</span>'
+                + '<span style="width:6px;height:6px;border-radius:50%;background:#a9c7e2"></span></div>').join('') : ''
+              return groupRow + members
+            }).join('')
+          }
+          box.addEventListener('click', event => {
+            if (event.target.closest('[data-exit]')) { void applyViewMode('dsh'); return }
+            const groupRow = event.target.closest('[data-group]')
+            if (groupRow) {
+              const id = groupRow.getAttribute('data-group')
+              if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id)
+              box.innerHTML = render()
+            }
+          })
+          box.innerHTML = render()
           return box
         }
 
