@@ -61,8 +61,8 @@
     </div>
     <div class="list" id="list"><div class="sect">加载中…</div></div>
     <div class="sidefoot">
-      <span class="ic" title="AI团队编制">🗂</span>
-      <span class="ic" title="设置">⚙</span>
+      <span class="ic" id="goPacks" title="AI团队编制">🗂</span>
+      <span class="ic" id="goWorkbench" title="工作台">⚙</span>
     </div>
   </aside>
   <main class="main">
@@ -230,6 +230,9 @@ $('send').addEventListener('click', async () => {
   $('send').disabled = false
   $('send').textContent = '发送'
 })
+$('goPacks').addEventListener('click', () => { window.location.href = '/hive/market/page' })
+$('goWorkbench').addEventListener('click', () => { window.location.href = '/hive/ui' })
+
 $('input').addEventListener('keydown', e => { if (e.key === 'Enter') $('send').click() })
 load()
 setInterval(() => { if (!current) load() }, 8000)
