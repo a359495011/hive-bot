@@ -46,20 +46,26 @@ DeepSeek Harness 的插件包，装完在 DSH 里多一个「HiveBot」入口。
 
 请帮我安装 HiveBot ${version}，按顺序执行，任一步失败就停下并回报原文，不要重试、不要跳过：
 
-1. 定位 DSH 入口：在 DSH 安装目录的 runtime/cli/bin 及相关子目录下查找 dsh，先回报路径。
+1. 定位 DSH 入口：在 DSH 安装目录的 runtime/cli/bin 下找 dsh.cmd，先回报完整路径。
 2. 校验安装包：文件 ${tgzName}，应等于 ${bytes} 字节，SHA-256 应为 ${sha256}。
    校验不一致立即停止。
-3. 安装：用插件机制装载这个包（不要写成临时目录路径）。
-4. 自检并贴原文：
+3. 安装（在 tgz 所在目录执行，把 <DSH> 换成第 1 步的路径）：
+   "<DSH>\\plugin" --profile desktop add "<tgz 绝对路径>"
+4. 关键校验（这一步不做插件会装了但不加载）：
+   打开 %USERPROFILE%\\.dsh\\profiles\\desktop\\package.json，确认
+   dsh.profile.bundles 数组里包含 "@local/hive-bot"；
+   若没有，加进去（这是必须的登记项，只加 dependencies 不生效）。
+5. 自检并贴原文：
    - 版本号 = ${version}
-   - 安装目录下存在 index.js / ui.html / home.html / workbench.html / market.html
+   - 安装目录下存在 index.js / ui.html / app.html
    - 依赖清单里 hive-bot 的写法不是 file:
 
 ## 三、装完之后
 
 1. 重启 DSH
-2. 左下角点 🐳 → 看到「HiveBot · 总协调主管」
-3. 说一句「建一个文案组」，会建出 7 个岗位
+2. 左栏出现「HiveBot」团队树（最近 + 团队两段）
+3. 对 DSH 说「调用 hive_hello」→ 应返回 brand=合衍智能
+4. 对主脑说「建一个女装文案组」→ 建出 4 个岗位（组长/写手/口播/质检）+ 一个群
 
 ## 四、出问题怎么找我
 
