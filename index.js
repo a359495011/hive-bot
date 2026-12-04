@@ -880,7 +880,19 @@ export function apply(ctx, config = {}) {
               // 极简创世界面：群列表 / 群历史 / 页面本体
               if (url.pathname === '/hive/groups') {
                 const wantDm = url.searchParams.get('kind') === 'dm'
-                const list = groups.list().filter(group => (wantDm ? group.kind === 'dm' : group.kind !== 'dm'))
+                const raw = groups.list().filter(group => (wantDm ? group.kind === 'dm' : group.kind !== 'dm'))
+                // 真实状态：从队列算，不再一律「协作中」
+                const tasks = queue.state().queue ?? []
+                const list = raw.map(group => {
+                  const memberIds = Array.isArray(group.members) ? group.members : []
+                  const mine = tasks.filter(task => memberIds.includes(task.botId))
+                  const running = mine.some(task => task.state === 'inflight' || task.state === 'delivered')
+                  const failed = mine.some(task => task.state === 'failed')
+                  const pending = mine.filter(task => task.state === 'queued').length
+                  const status = failed ? 'stuck' : running ? 'running' : 'idle'
+                  const label = failed ? '卡住' : running ? '在跑' : '空闲'
+                  return { ...group, status, statusLabel: label, pending }
+                })
                 return panelReply(res, 200, { ok: true, groups: list })
               }
               if (url.pathname === '/hive/groups/log') {

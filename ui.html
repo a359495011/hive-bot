@@ -547,13 +547,15 @@
       var tg = document.createElement('div')
       tg.className = 'card-tag'
       var members = Array.isArray(g.members) ? g.members : []
-      tg.textContent = (g.tagline || '协作中') + ' · ' + members.length + ' 人'
+      tg.textContent = (g.statusLabel || '空闲') + ' · ' + members.length + ' 人' + (g.pending ? ' · 待投 ' + g.pending : '')
       main.appendChild(nm); main.appendChild(tg)
       card.appendChild(main)
 
       var dot = document.createElement('span')
       dot.className = 'dot-state'
-      dot.style.background = '#3aa675'
+      var st = g.status || 'idle'
+      dot.style.background = st === 'stuck' ? '#e08a1e' : st === 'running' ? '#3aa675' : '#c9c4b6'
+      dot.title = g.statusLabel || ''
       card.appendChild(dot)
 
       var edit = document.createElement('button')
