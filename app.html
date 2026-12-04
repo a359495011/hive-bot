@@ -33,6 +33,7 @@
   .mem .d b{font-size:13px;display:block}
   .mem .d i{font-style:normal;font-size:11px;color:var(--dim);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .dot{width:7px;height:7px;border-radius:50%;background:var(--dot)}
+  .dia{width:7px;height:7px;background:#e0663a;transform:rotate(45deg);display:inline-block}
   .main{flex:1;display:flex;flex-direction:column}
   .mhead{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
   .mhead b{font-size:15px}
@@ -81,7 +82,11 @@ async function loadDuties() {
     const s = await fetch('/hive/status', { headers: { accept: 'application/json' } }).then(r => r.json())
     duties = {}
     for (const b of (s.bots || [])) {
-      duties[b.name] = { text: String(b.instructions || '').replace(/^你是[^，,。]*[，,。]\s*/, '').slice(0, 18), status: b.status || 'idle' }
+      duties[b.name] = {
+        text: String(b.instructions || '').replace(/^你是[^，,。]*[，,。]\s*/, '').slice(0, 30),
+        status: b.status || 'idle',
+        pending: b.pending || 0,
+      }
     }
   } catch { duties = {} }
 }
@@ -102,16 +107,18 @@ async function load() {
       + groups.map(g => {
           const open = current === g.id
           const members = g.members || []
+          // 组头只放 ▸ + 名字 + 人数（与 ds-bot 一致，不放头像堆叠）
           return '<div class="row" data-id="' + g.id + '" data-toggle="1">'
             + '<span style="width:12px;opacity:.6">' + (open ? '▾' : '▸') + '</span>'
-            + avatarStack(members)
             + '<span class="nm">' + g.name + '</span><span class="ct">' + members.length + '</span></div>'
             + (open ? members.map(m => {
-                const info = duties[m] || { text: '团队成员', status: 'idle' }
+                const info = duties[m] || { text: '团队成员', status: 'idle', pending: 0 }
                 const color = info.status === 'running' ? '#3aa675' : info.status === 'cold' ? '#c9c4b6' : '#a9c7e2'
+                const mark = info.pending > 0
+                  ? '<span class="dia" title="有活待处理"></span>'
+                  : '<span class="dot" style="background:' + color + '"></span>'
                 return '<div class="mem"><div class="av">' + String(m).slice(0, 2) + '</div>'
-                  + '<div class="d"><b>' + m + '</b><i>' + info.text + '</i></div>'
-                  + '<span class="dot" style="background:' + color + '"></span></div>'
+                  + '<div class="d"><b>' + m + '</b><i>' + info.text + '</i></div>' + mark + '</div>'
               }).join('') : '')
         }).join('')
   } catch (e) {
