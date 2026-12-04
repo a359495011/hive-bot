@@ -415,14 +415,18 @@ window.__ModuleLoader__.load({
         const probeUiWorkspace = () => {
           try {
             const w = ctx.uiWorkspace
-            const sub = obj => (obj ? Object.keys(obj).map(k => [k, typeof obj[k]]) : [])
+            let snap
+            try { snap = w?.selection?.getSnapshot?.() } catch (e) { snap = 'ERR:' + String(e?.message ?? e) }
+            const shape = v => {
+              if (v === null || v === undefined) return String(v)
+              if (typeof v !== 'object') return typeof v
+              return Object.keys(v).slice(0, 12).map(k => [k, typeof v[k]])
+            }
             const payload = encodeURIComponent(JSON.stringify({
-              probe: 'uiWorkspace2',
-              sessions: sub(w?.sessions),
-              view: sub(w?.view),
-              selection: sub(w?.selection),
-              workspaces: sub(w?.workspaces),
-              mainReference: sub(w?.mainReference),
+              probe: 'selection',
+              snap: shape(snap),
+              snapSession: shape(snap?.session),
+              snapRecord: shape(snap?.record),
             }))
             fetch('/hive/debug/dom?payload=' + payload, { headers: { accept: 'application/json' } }).catch(() => {})
           } catch (e) { /* 探针失败不影响功能 */ }
