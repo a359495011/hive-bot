@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>编制包市场</title>
+<title>AI团队编制</title>
 <style>
   body { margin:0; background:#f7f4ee; color:#231f1a; font:14px/1.6 "PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
   .wrap { max-width:720px; margin:0 auto; padding:24px 18px 60px; }
@@ -15,7 +15,7 @@
   button { border:1px solid #e2ded2; background:#fff; border-radius:10px; padding:6px 14px; cursor:pointer; font-size:12px; color:#5f5c54; }
 </style></head>
 <body><div class="wrap">
-  <h1>编制包市场</h1>
+  <h1>AI团队编制</h1>
   <div class="sub">角色与团队包；数据和安装都在本机，不上传任何内容。</div>
   <div id="list" class="empty">加载中…</div>
   <div class="back"><button onclick="backDsh()">← 回 DSH</button></div>
@@ -35,7 +35,7 @@ async function load() {
     const d = await fetch('/hive/market').then(r => r.json())
     const packs = d.packs || []
     document.getElementById('list').innerHTML = packs.length === 0
-      ? '<div class="empty">还没有上架的编制包。</div>'
+      ? '<div class="empty">还没有上架的AI团队编制。</div>'
       : packs.map(p => '<div class="pack"><b>' + (p.name || p.id || '未命名') + '</b>'
           + (p.pack_version ? '<span class="tag">v' + p.pack_version + '</span>' : '')
           + (p.industry ? '<span class="tag">' + p.industry + '</span>' : '')
@@ -70,3 +70,4 @@ async function installPack(id, btn) {
 load()
 </script>
 </body></html>
+
