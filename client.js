@@ -466,7 +466,7 @@ window.__ModuleLoader__.load({
         // iframe（/hive/app）→ 宿主的桥：点成员/团队时由页面发消息，这里真正切会话
         window.addEventListener('message', event => {
           const data = event?.data
-          if (!data || data.type !== 'hive:open-session') return
+          if (!data || (data.type !== 'hive:open-session' && data.type !== 'hive:close-overlay')) return
           const reply = (ok, error) => {
             try { event.source?.postMessage({ type: 'hive:open-session-result', ok, error }, '*') } catch { /* 回不去就算了 */ }
             // 切换成功后关掉浮层，否则用户仍停在 iframe 页面，看不到会话已经切了
