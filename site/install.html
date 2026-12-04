@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>安装 HiveBot</title>
+<style>
+  :root{--bg:#f7f9fb;--ink:#16232e;--dim:#5b6b78;--accent:#0e7490;--line:#e2e8ee}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+  .wrap{max-width:800px;margin:0 auto;padding:48px 22px 80px}
+  h1{font-size:28px;margin:0 0 6px}
+  .lead{color:var(--dim);margin:0 0 30px}
+  h2{font-size:18px;margin:34px 0 8px;color:var(--accent)}
+  pre{background:#0f1b24;color:#dbe9f2;border-radius:12px;padding:16px 18px;overflow:auto;font-size:13px;line-height:1.7;white-space:pre-wrap}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:12px 0}
+  .warn{background:#fff8e8;border-color:#f0d9a8}
+  table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0}
+  td,th{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left}
+  a{color:var(--accent)}
+  footer{margin-top:48px;color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-top:16px}
+</style></head>
+<body><div class="wrap">
+  <h1>安装 HiveBot</h1>
+  <p class="lead">适用于 Windows / macOS。装完后 DeepSeek Harness 里会多一个 HiveBot 入口。</p>
+
+  <h2>第 0 步 · 先确认 DSH 能用</h2>
+  <div class="card">打开 DeepSeek Harness，在对话框发一句普通消息，确认模型能回。<br>
+  模型不通，后面的安装对话也跑不起来。</div>
+
+  <h2>第 1 步 · 把这段复制给 DSH</h2>
+  <pre>请帮我安装 HiveBot，严格按顺序执行；任一步失败、命令异常或校验对不上，必须立刻停止并回报原始报错，不许自动重试、不许跳过。
+
+1. 定位 DSH 入口：在 DSH 安装目录的 runtime/cli/bin 及相关子目录下查找 dsh，先回报找到的完整路径。
+2. 校验安装包：确认为我方提供的 hivebot-&lt;版本&gt;.tgz，并核对发布方给出的 SHA-256。不一致立即停止。
+3. 安装：用插件机制装载该包（不要写成临时目录路径，否则下次更新装不上）。
+4. 自检并贴原文：
+   - 已安装版本号
+   - 安装目录下存在 index.js / ui.html / home.html / workbench.html / market.html
+   - 依赖清单里 hive-bot 的写法不是 file:</pre>
+
+  <h2>第 2 步 · 重启并验收</h2>
+  <table>
+    <tr><th>看什么</th><th>应该看到</th></tr>
+    <tr><td>左下角</td><td>🐳 HiveBot 入口</td></tr>
+    <tr><td>点进去</td><td>「HiveBot · 总协调主管」</td></tr>
+    <tr><td>说一句</td><td>「建一个客服组」→ 主管与岗位上线</td></tr>
+  </table>
+
+  <h2>装不上怎么办</h2>
+  <div class="card warn">
+    1. 别删文件重装——先看报错原文。<br>
+    2. 把 DSH 对话里那几行报错原文贴给发布方。<br>
+    3. 如果是「校验不符」，说明包不完整，重新拿一次包。
+  </div>
+
+  <footer><a href="index.html">← 返回</a> · HiveBot 本地优先，数据不出本机</footer>
+</div></body></html>
