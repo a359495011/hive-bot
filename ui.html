@@ -962,6 +962,26 @@
   window.addEventListener('load', function () {
     setTimeout(function () { try { window.__openHall() } catch (e) { console.error('[hall]', e) } }, 900)
   })
+
+  // 把大厅挪到 body 最外层，避免被父容器挤窄
+  ;(function () {
+    function reparent() {
+      var h = document.getElementById('hall')
+      if (h && h.parentElement !== document.body) document.body.appendChild(h)
+      if (h) {
+        h.style.position = 'fixed'
+        h.style.inset = '0'
+        h.style.width = 'auto'
+        h.style.height = 'auto'
+        h.style.overflow = 'auto'
+      }
+      var g = document.getElementById('hallGrid')
+      if (g) { g.style.width = '100%'; g.style.gridTemplateColumns = '1fr' }
+    }
+    document.addEventListener('DOMContentLoaded', reparent)
+    setTimeout(reparent, 300)
+    setTimeout(reparent, 1500)
+  })()
 </script>
 </body>
 </html>
