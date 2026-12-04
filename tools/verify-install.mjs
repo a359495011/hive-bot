@@ -20,9 +20,14 @@ const REPO = process.cwd()
 const INSTALLED = argOf('--installed', 'C:/Users/Administrator/.dsh/profiles/desktop/node_modules/@local/hive-bot')
 const PORT = argOf('--port', '')
 const FILES = [
-  'index.js', 'ui.html', 'client.js',
+  'index.js', 'ui.html', 'home.html', 'workbench.html', 'client.js',
   'src/host/store.js', 'src/host/home-lock.js', 'src/host/memory.js',
   'src/host/groups.js', 'src/host/bots.js', 'src/host/turn-queue.js',
+]
+// 这些必须存在于安装包（防止 files 白名单漏登记）
+const MUST_EXIST = [
+  'assets/avatar-whale-final.png',
+  'packs/_skeleton/文案组.yaml',
 ]
 
 const sha = file => createHash('sha256')
@@ -46,6 +51,12 @@ for (const rel of FILES) {
   }
 }
 
+for (const rel of MUST_EXIST) {
+  const b = join(INSTALLED, rel)
+  if (existsSync(b)) console.log(`✅ 存在 ${rel}`)
+  else failures.push(`安装包缺文件（检查 package.json files）：${rel}`)
+}
+
 if (PORT !== '') {
   const base = `http://127.0.0.1:${PORT}`
   try {
@@ -59,7 +70,7 @@ if (PORT !== '') {
   try {
     const res = await fetch(`${base}/hive/ui`)
     const text = await res.text()
-    if (res.ok && text.includes('工蜂')) console.log(`✅ /hive/ui  ${text.length} 字符`)
+    if (res.ok && text.includes('HiveBot')) console.log(`✅ /hive/ui  ${text.length} 字符`)
     else failures.push('/hive/ui 内容不对')
   } catch (error) {
     failures.push(`/hive/ui 不可达：${String(error?.message ?? error)}`)
