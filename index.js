@@ -682,7 +682,8 @@ export function apply(ctx, config = {}) {
   const ensureMainBot = async () => {
     const existing = bots.find('合衍主脑')
     if (existing !== undefined) {
-      if (isBase) bots.update('合衍主脑', { allowedTools: MAIN_TOOLS })
+      // 每次都同步权限：否则老主脑永远拿不到新建 Bot/建群的能力
+      bots.update('合衍主脑', { allowedTools: MAIN_TOOLS })
       return bots.find('合衍主脑')
     }
     await bots.create({
