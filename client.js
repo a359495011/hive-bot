@@ -520,11 +520,27 @@ window.__ModuleLoader__.load({
         setTimeout(probeUiWorkspace, 2500)
 
         // 只开一处注入：接管 sidebar.workspaces（两段式：最近 + 团队）
-        ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register({
-          name: 'sidebar.workspaces',
-          id: 'hive-teams',
-          priority: 50,
-        }, () => h(TeamSidebar, {})))
+        try {
+          ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register({
+            name: 'sidebar.workspaces',
+            id: 'hive-teams',
+            priority: 50,
+          }, () => h(TeamSidebar, {})))
+        } catch (error) {
+          console.warn('[hive] 槽位注册失败：' + String(error?.message ?? error))
+        }
+        // 探针：看这个槽位里注册了谁（判断注入是否真的生效）
+        setTimeout(() => {
+          try {
+            const entries = ctx.slots.entries?.('sidebar.workspaces') ?? []
+            const payload = encodeURIComponent(JSON.stringify({
+              probe: 'slots',
+              entries: entries.map(e => String(e?.id ?? e?.name ?? e)).join('|').slice(0, 300),
+              count: entries.length,
+            }))
+            fetch('/hive/debug/dom?payload=' + payload, { headers: { accept: 'application/json' } }).catch(() => {})
+          } catch (e) { /* 探针失败不影响功能 */ }
+        }, 3000)
         const openApp = () => {
           let layer = document.getElementById('hive-wb')
           if (!layer) {
