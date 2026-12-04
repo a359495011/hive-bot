@@ -12,6 +12,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync, unlinkSync } from 'node:fs'
+import { writeFileAtomic } from './atomic.js'
 import { dirname, join } from 'node:path'
 import { hostname } from 'node:os'
 import { randomBytes } from 'node:crypto'
@@ -81,9 +82,9 @@ export class HomeLock {
 
   writeLock() {
     try {
-      writeFileSync(this.file, JSON.stringify({
+      writeFileAtomic(this.file, JSON.stringify({
         pid: this.pid, host: this.host, token: this.token, since: new Date().toISOString(),
-      }), 'utf8')
+      }))
       return true
     } catch {
       return false

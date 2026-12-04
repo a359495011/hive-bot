@@ -13,6 +13,7 @@
  */
 
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { writeFileAtomic } from './atomic.js'
 import { join } from 'node:path'
 
 const STATE_TEXT = {
@@ -168,7 +169,7 @@ export function writeRunReport(input) {
     const safeId = String(run.id ?? 'unknown').replace(/[^a-zA-Z0-9._-]/g, '_')
     const path = join(dir, `run-${safeId}.md`)
     const markdown = renderRunReport(run, rules, now)
-    writeFileSync(path, markdown, 'utf8')
+    writeFileAtomic(path, markdown)
     return { path, bytes: Buffer.byteLength(markdown, 'utf8') }
   } catch (error) {
     return { error: String(error instanceof Error ? error.message : error) }

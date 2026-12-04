@@ -12,6 +12,7 @@
  */
 
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs'
+import { writeFileAtomic } from './atomic.js'
 import { join, dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { tidyScope } from './memory-tidy.js'
@@ -49,7 +50,7 @@ export class MemoryStore {
   ensure(file) {
     const dir = dirname(file)
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
-    if (!existsSync(file)) writeFileSync(file, `${scopeHeader(file)}\n\n`, 'utf8')
+    if (!existsSync(file)) writeFileAtomic(file, `${scopeHeader(file)}\n\n`)
   }
 
   /** 读全部条目（按文件顺序，旧 → 新）。 */
@@ -81,7 +82,7 @@ export class MemoryStore {
     const body = entries
       .map(entry => `- ${entry.id} ${entry.text} [source: ${entry.source}; added: ${entry.added}; by: ${entry.by}]`)
       .join('\n')
-    writeFileSync(file, `${header}\n\n${body}${body === '' ? '' : '\n'}`, 'utf8')
+    writeFileAtomic(file, `${header}\n\n${body}${body === '' ? '' : '\n'}`)
   }
 
   /**

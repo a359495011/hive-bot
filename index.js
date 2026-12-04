@@ -1072,10 +1072,6 @@ export function apply(ctx, config = {}) {
       render: textRender,
     },
     async execute() {
-      try {
-        const { writeFileSync } = await import('node:fs')
-        writeFileSync('D:/deepseekH/_stack.txt', String(new Error().stack), 'utf8')
-      } catch { /* 诊断失败不影响功能 */ }
       return {
         ok: true,
         brand,
