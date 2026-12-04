@@ -1,6 +1,6 @@
 // 生成可公开分发的AI团队编制目录（微信/网盘直接发，不需要服务器）。
 // 用法: node tools/make-pack-kit.mjs
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 
@@ -31,6 +31,13 @@ for (const pack of packs) {
   const sha256 = createHash('sha256').update(buffer).digest('hex')
   rows.push({ name, bytes: buffer.length, sha256, pack })
 }
+
+// 规则手册：有就一起发（AI团队编制的「制度」部分）
+const rulesDir = join('packs', 'rules')
+const rules = existsSync(rulesDir)
+  ? readdirSync(rulesDir).filter(name => name.endsWith('.md'))
+  : []
+for (const file of rules) copyFileSync(join(rulesDir, file), join(out, file))
 
 const readme = `# HiveBot AI团队编制 · L1 通用包（免费）
 
