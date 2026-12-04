@@ -439,6 +439,26 @@ window.__ModuleLoader__.load({
         setTimeout(injectSwitch, 800)
         setTimeout(injectSwitch, 2500)
 
+        // 隐藏宿主渲染的面板标题（只隐藏 iframe 附近的，不动侧栏项）
+        const hidePanelTitle = () => {
+          const frames = document.querySelectorAll('iframe[src="/hive/workbench"]')
+          for (const frame of frames) {
+            let node = frame
+            for (let depth = 0; depth < 6 && node; depth += 1) {
+              const parent = node.parentElement
+              if (!parent) break
+              for (const sib of parent.children) {
+                if (sib === node) continue
+                const text = (sib.textContent || '').trim()
+                if (text === '工作台' && sib.offsetHeight < 80) sib.style.display = 'none'
+              }
+              node = parent
+            }
+          }
+        }
+        document.addEventListener('DOMContentLoaded', hidePanelTitle)
+        setInterval(hidePanelTitle, 1500)
+
         const select = () => { try { ctx.layout.selectPanel('hive') } catch { /* 面板未就绪 */ } }
         setTimeout(select, 500)
         setTimeout(select, 1500)
