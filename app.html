@@ -127,7 +127,7 @@ async function load() {
   }
 }
 
-async function openGroup(id) {
+async function openGroup(id, quiet) {
   current = id
   const d = await fetch('/hive/groups', { headers: { accept: 'application/json' } }).then(r => r.json()).catch(() => ({ groups: [] }))
   const g = (d.groups || []).find(x => x.id === id)
@@ -152,10 +152,21 @@ $('send').addEventListener('click', async () => {
   const text = $('input').value.trim()
   if (!text || !current) return
   $('input').value = ''
+  $('send').disabled = true
+  $('send').textContent = '发送中'
   try {
     await fetch('/hive/groups/post', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ group: current, text }) })
-    setTimeout(() => openGroup(current), 400)
+    // 等真实回复：最多轮询 20 秒，出现新消息就停
+    const before = ($('msgs').querySelectorAll('.msg') || []).length
+    for (let i = 0; i < 10; i += 1) {
+      await new Promise(r => setTimeout(r, 2000))
+      await openGroup(current, true)
+      const after = ($('msgs').querySelectorAll('.msg') || []).length
+      if (after > before) break
+    }
   } catch {}
+  $('send').disabled = false
+  $('send').textContent = '发送'
 })
 $('input').addEventListener('keydown', e => { if (e.key === 'Enter') $('send').click() })
 load()
