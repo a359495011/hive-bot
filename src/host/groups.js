@@ -151,6 +151,7 @@ export class GroupService {
       color: group.color ?? colorForName(group.name),
       tagline: group.tagline ?? '',
       protocol: group.protocol ?? 'legacy',
+      ...(group.kind === 'dm' ? { kind: 'dm', dmBotId: group.dmBotId } : {}),
     }))
   }
 
