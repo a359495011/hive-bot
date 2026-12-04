@@ -119,6 +119,22 @@ async function main() {
     $('flows').textContent = '读取失败：' + e.message
   }
 }
+async function openRun(runId) {
+  if (!runId) { alert('这次运行还没有 id，先刷新一次'); return }
+  const d = await fetch('/hive/workflows/detail?runId=' + encodeURIComponent(runId)).then(r => r.json()).catch(e => ({ ok: false, message: e.message }))
+  if (!d.ok) { alert('打不开：' + (d.message || '未知')); return }
+  const nodes = d.run.nodes || {}
+  const rows = Object.keys(nodes).map(id => {
+    const n = nodes[id]
+    return '<div class="item"><span>' + id + '</span>' + chip(String(n.state || ''), n.state === 'settled' ? 'ok' : n.state === 'failed' ? 'stuck' : 'run') + '</div>'
+  }).join('')
+  const box = document.createElement('div')
+  box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:99'
+  box.innerHTML = '<div style="background:#1c1c1f;border:1px solid #2a2a2e;border-radius:14px;padding:18px;min-width:320px;max-width:70vw">'
+    + '<h2 style="margin:0 0 10px;font-size:14px">' + (d.run.name || runId) + '</h2>' + rows
+    + '<div style="margin-top:12px;text-align:right"><button onclick="this.closest(\'div\').parentNode.remove()" style="border:1px solid #2a2a2e;background:#26262a;color:#e9e7e2;border-radius:8px;padding:6px 14px;cursor:pointer">关闭</button></div></div>'
+  document.body.appendChild(box)
+}
 main()
 setInterval(main, 5000)
 </script>
