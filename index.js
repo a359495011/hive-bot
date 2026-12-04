@@ -1105,6 +1105,33 @@ export function apply(ctx, config = {}) {
   }))
 
   ctx.tools.register(defineTool({
+    name: 'hive_memory_tidy',
+    description: `整理长期记忆：合并重复、超限下沉。只合并不删除，退役条目进 retired.jsonl；标了 [pin] 的条目永不淘汰。默认整理当前 Bot；scope=team 整理团队共享（只有主脑/工蜂/人能整理）。`,
+    parameters: {
+      scope: { type: 'string', description: 'own（默认，Bot 自己）或 team（团队共享）。' },
+      maxEntries: { type: 'number', description: '单个作用域最多保留几条，默认 60。' },
+    },
+    output: {
+      schema: {
+        type: 'object', additionalProperties: false, properties: {
+          ok: { type: 'boolean', required: true },
+          kept: { type: 'number', required: true },
+          retired: { type: 'number', required: true },
+          merged: { type: 'number', required: true },
+        },
+      },
+      render: textRender,
+    },
+    async execute(args, exec) {
+      const { caller, scope, botId } = memoryScopeFor(exec, args?.scope)
+      if (scope === 'team' && !canWriteTeamMemory(caller)) throw new Error('团队记忆只有主脑、工蜂或主人能整理')
+      if (scope === 'own' && botId === undefined) throw new Error('自己作用域需要在 Bot 会话里调用')
+      const result = memory.tidy(scope, botId, { maxEntries: args?.maxEntries })
+      return { ok: true, kept: result.kept, retired: result.retired, merged: result.merged }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
     name: 'hive_memory_search',
     description: `查长期记忆：按关键词检索，或列出全部。默认查当前 Bot 自己；scope=team 查团队共享。`,
     parameters: {
