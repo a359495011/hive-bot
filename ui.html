@@ -438,6 +438,7 @@
       var r = await fetch('/hive/status', { headers: { accept: 'application/json' } })
       var d = await r.json()
       var bots = Array.isArray(d.bots) ? d.bots : []
+      var counter = document.getElementById('count'); if (counter) counter.textContent = String(bots.length)
       grid.innerHTML = ''
       grid.style.gridTemplateColumns = '1fr'
       bots.forEach(function (b) {
@@ -477,8 +478,9 @@
     } catch (e) { alert('打不开私聊：' + e.message) }
   }
   window.__hallTab = function (kind) {
-    if (kind === 'bots') { paintBots(); return }
-    paintHall()
+    var t = document.querySelector('.hall-sub')
+    if (kind === 'bots') { if (t) t.textContent = '点一个角色进私聊'; paintBots(); return }
+    if (t) t.textContent = '点一个群进群聊'; paintHall()
   }
   function paintHall() {
     var grid = document.getElementById('hallGrid')
@@ -906,7 +908,7 @@
   } catch (e) { /* 老浏览器忽略 */ }
   state.timer = setInterval(tick, 3000)
 })()
-  setTimeout(function () { if (state.groups.length > 0) openHall() }, 1200)
+  setTimeout(function () { if (state.groups.length > 0) { document.getElementById('hall').classList.add('on'); paintBots() } }, 1200)
 
   async function loadSecrets() {
     var list = document.getElementById('secretList')
