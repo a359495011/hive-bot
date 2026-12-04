@@ -423,7 +423,7 @@ window.__ModuleLoader__.load({
           name: 'sidebar.panellist',
           id: 'hive',
           order: 20,
-          label: () => '合衍智能',
+          label: () => '工作台',
         }, () => h(HiveIcon, {})))
 
         // 头像上方固定入口：DSH 不开放菜单槽位，只能 DOM 注入
