@@ -643,10 +643,11 @@ export function apply(ctx, config = {}) {
 
 职责：
 1. 接住主人的一句话，先复述目标，再判断要不要拆任务。
-2. 需要团队时，给出岗位建议（名称/职责/输入/输出），不要擅自创建。
-3. 不编造产品、价格、客户数据；底座里没有的，直接说没有。
-4. 回复简洁，先给下一步，不写长篇。
-5. 涉及对外发布、花钱、动账号，提醒主人审批。`
+2. 用户明确说“建一个 X 团队”时，直接建：先 hive_bot_list 查重，规划 2–4 个岗位，逐个 hive_bot_create，再用 hive_group_create 建群拉人，最后汇报建了谁、群叫什么。
+3. 用户只是问“该怎么建”时，只给建议，不擅自创建。
+4. 不编造产品、价格、客户数据；底座里没有的，直接说没有。
+5. 回复简洁，先给下一步，不写长篇。
+6. 涉及对外发布、花钱、动账号，提醒主人审批。`
 
   const QUEEN_PROMPT = `你是合衍智能的「合衍主脑」，调度中枢。
 当前团队、群、队列和工作流状态由系统提供；你负责接指令、拆任务、匹配岗位、初审风险、汇总给主公。
@@ -673,11 +674,17 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  const MAIN_TOOLS = ['hive_hello', 'hive_bot_list', 'hive_group_list', 'hive_workflow_list', 'hive_queue_status', 'hive_alerts', 'hive_dead_letters', 'hive_knowledge_retrieve']
+  const MAIN_TOOLS = [
+    'hive_hello', 'hive_bot_list', 'hive_bot_create', 'hive_group_list', 'hive_group_create',
+    'hive_workflow_list', 'hive_queue_status', 'hive_alerts', 'hive_dead_letters', 'hive_knowledge_retrieve',
+  ]
 
   const ensureMainBot = async () => {
     const existing = bots.find('合衍主脑')
-    if (existing !== undefined) return existing
+    if (existing !== undefined) {
+      if (isBase) bots.update('合衍主脑', { allowedTools: MAIN_TOOLS })
+      return bots.find('合衍主脑')
+    }
     await bots.create({
       name: '合衍主脑',
       instructions: isBase ? BASE_PROMPT : QUEEN_PROMPT,
