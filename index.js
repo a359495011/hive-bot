@@ -919,12 +919,17 @@ export function apply(ctx, config = {}) {
               // 极简创世界面：群列表 / 群历史 / 页面本体
               if (url.pathname === '/hive/sidebar.json') {
                 // 左栏列表用：免 token，只回名字/人数/状态（只读，无敏感字段）
-                const teams = groups.list().map(group => ({
-                  id: group.id,
-                  name: group.name,
-                  count: Array.isArray(group.members) ? group.members.length : 0,
-                  members: Array.isArray(group.members) ? group.members.map(String) : [],
-                }))
+                const teams = groups.list().map(group => {
+                  const members = Array.isArray(group.members) ? group.members.map(String) : []
+                  const lead = members.length > 0 ? bots.find(members[0]) : undefined
+                  return {
+                    id: group.id,
+                    name: group.name,
+                    count: members.length,
+                    members,
+                    sessionId: lead?.sessionId ?? '',
+                  }
+                })
                 return panelReply(res, 200, { ok: true, teams })
               }
               if (url.pathname === '/hive/debug/dom') {

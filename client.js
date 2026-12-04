@@ -342,10 +342,61 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'layout'],
+      inject: ['slots', 'layout', 'uiWorkspace'],
       apply(ctx) {
-        // 【紧急停用】所有界面注入全关：闪屏/无左栏/回不去都是这段代码造成的。
-        // DSH 恢复正常后再逐步放开，且每次只放开一处。
+        // 只用一处注入：接管 sidebar.workspaces（与 ds-bot 同一做法）。
+        // 点团队 → ctx.uiWorkspace.openSession(sessionId)：切 DSH 原生聊天。
+        function TeamSidebar() {
+          const [teams, setTeams] = React.useState([])
+          const [openIds, setOpenIds] = React.useState(() => new Set())
+          React.useEffect(() => {
+            let alive = true
+            const load = () => fetch('/hive/sidebar.json', { headers: { accept: 'application/json' } })
+              .then(r => r.json())
+              .then(data => { if (alive && Array.isArray(data?.teams)) setTeams(data.teams) })
+              .catch(() => {})
+            load()
+            const timer = setInterval(load, 5000)
+            return () => { alive = false; clearInterval(timer) }
+          }, [])
+          const open = sessionId => {
+            if (!sessionId) return
+            try { ctx.uiWorkspace.openSession(sessionId) } catch { /* 打不开就算了 */ }
+          }
+          return h('div', { style: { padding: '8px 6px', fontSize: 13, height: '100%', overflow: 'auto' } },
+            h('div', { style: { fontWeight: 700, margin: '4px 8px 10px' } }, 'HiveBot 团队'),
+            ...teams.map(team => {
+              const expanded = openIds.has(team.id)
+              return h('div', { key: team.id, style: { marginBottom: 2 } },
+                h('div', {
+                  style: { display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: 8, cursor: 'pointer', fontWeight: 600 },
+                  onClick: () => {
+                    setOpenIds(prev => {
+                      const next = new Set(prev)
+                      if (next.has(team.id)) next.delete(team.id); else next.add(team.id)
+                      return next
+                    })
+                    open(team.sessionId)
+                  },
+                },
+                  h('span', { style: { width: 12, opacity: 0.6 } }, expanded ? '▾' : '▸'),
+                  h('span', { style: { flex: 1 } }, team.name),
+                  h('span', { style: { opacity: 0.5, fontSize: 11 } }, String(team.count ?? 0))),
+                expanded ? h('div', {}, ...(team.members ?? []).map(name => h('div', {
+                  key: name,
+                  style: { display: 'flex', alignItems: 'center', gap: 8, padding: '4px 8px 4px 28px', opacity: 0.85 },
+                },
+                  h('span', { style: { width: 24, height: 24, borderRadius: 8, background: '#eef4fa', color: '#2f6f9f', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12 } }, String(name).slice(0, 2)),
+                  h('span', {}, name)))) : null)
+            }))
+        }
+
+        ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register({
+          name: 'sidebar.workspaces',
+          id: 'hive-teams',
+          priority: 50,
+        }, () => h(TeamSidebar, {})))
+
         return
         // eslint-disable-next-line no-unreachable
         // 同时把选择器全部限定在 .hy-root 下，避免污染宿主侧栏（对齐 ds-bot 的 scaleCss 做法）。
