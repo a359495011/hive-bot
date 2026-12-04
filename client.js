@@ -503,26 +503,18 @@ window.__ModuleLoader__.load({
             : '<span style="font-size:14px">🐳</span><span>HiveBot</span>'
         }
 
-        const applyViewMode = async (mode, selectPanel = true) => {
+        const applyViewMode = async (mode) => {
+          // 左栏替换已撤回：点击不跳会话 = 死界面，不能交付。
+          // 现在「进入 HiveBot」只负责打开可用的浮层，不动 DSH 任何布局。
           viewMode = mode === 'hive' ? 'hive' : 'dsh'
           try { localStorage.setItem(MODE_KEY, viewMode) } catch { /* 存储不可用 */ }
-          const col = sidebarCol()
           if (viewMode === 'hive') {
-            try {
-              const data = await fetch('/hive/sidebar.json', { headers: { accept: 'application/json' } })
-                .then(r => r.json()).catch(() => null)
-              const teams = Array.isArray(data?.teams) ? data.teams : []
-              const host = sidebarCol()
-              if (host && teams.length > 0) {
-                const box = paintTeams(teams)
-                hideHostSidebar(host)
-                if (box.parentElement !== host) host.appendChild(box)
-              }
-            } catch { /* 左栏结构不符就算了 */ }
-            // 只换左栏：不切主区域，DSH 聊天保持原样
+            try { window.__openHiveWorkbench?.() } catch { /* 打不开就算了 */ }
           } else {
-            document.getElementById('hive-side-teams')?.remove()
-            if (col) restoreHostSidebar(col)
+            try {
+              const layer = document.getElementById('hive-wb')
+              if (layer) layer.style.display = 'none'
+            } catch { /* 没有浮层就算了 */ }
           }
           updateSwitchButton()
         }
