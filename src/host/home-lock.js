@@ -96,6 +96,12 @@ export class HomeLock {
   acquire() {
     try { mkdirSync(dirname(this.file), { recursive: true }) } catch { /* 目录已在 */ }
     const existing = this.read()
+    // 幂等：已经持有（同一 token）就不再重复抢，避免自己挡自己
+    if (existing !== undefined && existing.token === this.token) {
+      this.readOnly = false
+      this.reason = ''
+      return true
+    }
     if (existing !== undefined && existing.token !== this.token
       && this.alive(existing) && this.ageMs() < this.staleMs) {
       this.readOnly = true

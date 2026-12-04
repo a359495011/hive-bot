@@ -36,14 +36,10 @@ async function runOnce(label, prefill) {
     const log = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
     const store = new BotStore(home)
     store.load()
-    console.log('  [观测] load 后 readOnly=' + store.readOnly + ' reason=' + String(store.lastWriteBlocked))
     const bots = new BotManager(stubCtx(log), store, { cwd: home, model: {} }, log)
     await bots.create({ name: prefill, instructions: 'x' })
-    console.log('  [观测] 内存 bots=' + store.state.bots.length + ' file=' + store.file)
     store.flush()
-    console.log('  [观测] flush 后 exists=' + existsSync(store.file) + ' 内容长度=' + (existsSync(store.file) ? readFileSync(store.file, 'utf8').length : -1))
-    store.dispose()
-    console.log('  [观测] dispose 后 exists=' + existsSync(store.file) + ' 内容长度=' + (existsSync(store.file) ? readFileSync(store.file, 'utf8').length : -1))
+    store.dispose()   // 预置完释放写锁，交给后面的 apply() 拿
   }
 
   const logs = []
