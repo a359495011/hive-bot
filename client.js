@@ -537,7 +537,7 @@ window.__ModuleLoader__.load({
             const entries = ctx.slots.entries?.('sidebar.workspaces') ?? []
             const payload = encodeURIComponent(JSON.stringify({
               probe: 'slots',
-              entries: entries.map(e => String(e?.id ?? e?.name ?? '?') + ':' + String(e?.priority ?? '?')).join('|').slice(0, 300),
+              entries: detail,
               count: entries.length,
             }))
             fetch('/hive/debug/dom?payload=' + payload, { headers: { accept: 'application/json' } }).catch(() => {})
