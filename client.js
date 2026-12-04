@@ -490,6 +490,7 @@ window.__ModuleLoader__.load({
         })
 
         // 自测已完成（2026-12-05）：selection.set({sessionId}) 端到端可用，不再每次启动切换会话
+        setTimeout(probeUiWorkspace, 2500)
 
         // 只开一处注入：接管 sidebar.workspaces（两段式：最近 + 团队）
         ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register({
