@@ -941,7 +941,10 @@ export function apply(ctx, config = {}) {
               }
               if (url.pathname === '/hive/sidebar.json') {
                 // 左栏列表用：免 token，只回名字/人数/状态（只读，无敏感字段）
-                const teams = groups.list().map(group => {
+                const TESTY = /测试|验证|QA|demo|Demo/i
+                const teams = groups.list()
+                  .filter(group => !TESTY.test(String(group.name ?? '')))
+                  .map(group => {
                   const members = Array.isArray(group.members) ? group.members.map(String) : []
                   const lead = members.length > 0 ? bots.find(members[0]) : undefined
                   let last = ''
