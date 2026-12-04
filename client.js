@@ -401,20 +401,6 @@ window.__ModuleLoader__.load({
           order: 20,
         }, () => h(App, {})))
 
-        try {
-          ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
-            name: 'sidebar.footer.action',
-            id: 'hive-switch',
-            order: 90,
-            label: () => '合衍工作台',
-          }, () => h('button', {
-            type: 'button',
-            title: '进入合衍工作台',
-            style: { border: '1px solid #ddd', background: '#fff', borderRadius: '10px', padding: '6px 10px', cursor: 'pointer', fontSize: '12px' },
-            onClick: () => { window.location.href = '/hive/ui' },
-          }, '合衍工作台')))
-        } catch { /* 宿主没有这个槽位就算了 */ }
-
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist',
           id: 'hive',
