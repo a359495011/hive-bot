@@ -415,12 +415,14 @@ window.__ModuleLoader__.load({
         const probeUiWorkspace = () => {
           try {
             const w = ctx.uiWorkspace
+            const sub = obj => (obj ? Object.keys(obj).map(k => [k, typeof obj[k]]) : [])
             const payload = encodeURIComponent(JSON.stringify({
-              probe: 'uiWorkspace',
-              exists: w !== undefined && w !== null,
-              type: typeof w,
-              keys: w ? Object.keys(w).map(k => [k, typeof w[k]]) : [],
-              ctxHas: Object.keys(ctx ?? {}).filter(k => /workspace|session|ui/i.test(k)),
+              probe: 'uiWorkspace2',
+              sessions: sub(w?.sessions),
+              view: sub(w?.view),
+              selection: sub(w?.selection),
+              workspaces: sub(w?.workspaces),
+              mainReference: sub(w?.mainReference),
             }))
             fetch('/hive/debug/dom?payload=' + payload, { headers: { accept: 'application/json' } }).catch(() => {})
           } catch (e) { /* 探针失败不影响功能 */ }
