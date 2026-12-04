@@ -528,6 +528,7 @@
 
   function renderCards() {
     elCards.textContent = ''
+    if (!window.__hiveBots) { loadBots().then(renderCards); return }
     var bots = Object.values(window.__hiveBots || {})
     elCount.textContent = String(bots.length)
     if (bots.length === 0) {
