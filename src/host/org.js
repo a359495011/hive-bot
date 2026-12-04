@@ -66,7 +66,11 @@ export const KNOWN_TOOLS = new Set([
   'hive_call', 'hive_group_post', 'hive_group_log', 'hive_send',
   'hive_memory_add', 'hive_memory_search', 'hive_memory_tidy',
   'hive_bot_list', 'hive_bot_update', 'hive_queue_status',
+  // 只有主管（lead）能拿到：建团队、调人
+  'hive_team_add', 'hive_team_remove',
 ])
+
+export const TEAM_TOOLS = ['hive_team_add', 'hive_team_remove']
 
 const DEFAULT_TOOLS = ['hive_call', 'hive_group_post', 'hive_send', 'hive_memory_search', 'hive_memory_add']
 
@@ -105,7 +109,7 @@ export async function createOrganization({ skeleton, bots, groups, log, defaultM
       const bot = await bots.create({
         name: member.name,
         instructions: instructionsFor(member, groupName),
-        allowedTools: tools,
+        allowedTools: member.slot === 'lead' ? [...new Set([...tools, ...TEAM_TOOLS])] : tools,
         tags: [groupName, member.slot],
       })
       createdBots.push(bot)

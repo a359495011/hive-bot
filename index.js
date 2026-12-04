@@ -30,7 +30,7 @@ import { MemoryStore } from './src/host/memory.js'
 import { LedgerStore } from './src/host/ledger.js'
 import { SecretStore } from './src/host/secrets.js'
 import { availableBytes, trimToBytes, MAX_ENTRY_BYTES } from './src/host/budget.js'
-import { createOrganization } from './src/host/org.js'
+import { createOrganization, instructionsFor, usableTools } from './src/host/org.js'
 import { parseYaml } from './src/host/workflow-yaml.js'
 import { createToolGate } from './src/host/tool-gate.js'
 import { ErrorCode } from './src/host/errors.js'
@@ -1178,6 +1178,90 @@ export function apply(ctx, config = {}) {
     return { caller, scope, botId: caller?.id, group: undefined }
   }
   const canWriteTeamMemory = caller => caller === undefined || ['合衍主脑', '工蜂'].includes(caller.name)
+
+  ctx.tools.register(defineTool({
+    name: 'hive_team_add',
+    description: '给团队加一个岗位（主管用）。受 12 人上限约束；加完记得在群里说明谁加入了、负责什么。',
+    parameters: {
+      group: { type: 'string', required: true, description: '团队（群）名或 id' },
+      name: { type: 'string', required: true, description: '新岗位名字，不能与现有重名' },
+      duty: { type: 'string', required: true, description: '这个岗位负责什么（一句话）' },
+      output: { type: 'string', description: '交付物是什么' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: true,
+        properties: {
+          ok: { type: 'boolean', required: true },
+          group: { type: 'string' },
+          added: { type: 'string' },
+          members: { type: 'number' },
+          message: { type: 'string' },
+        },
+      },
+      render: textRender,
+    },
+    async execute(args) {
+      const group = groups.find(String(args?.group ?? ''))
+      if (group === undefined) return { ok: false, message: `没有这个团队：${String(args?.group ?? '')}` }
+      const members = Array.isArray(group.members) ? group.members : []
+      if (members.length >= 12) return { ok: false, message: '团队已满 12 人：先撤一个，再加' }
+      const name = String(args?.name ?? '').trim()
+      if (name === '') return { ok: false, message: '岗位名不能为空' }
+      if (bots.find(name) !== undefined) return { ok: false, message: `已存在同名岗位：${name}` }
+      const bot = await bots.create({
+        name,
+        instructions: instructionsFor({ name, duty: String(args?.duty ?? '').trim(), output: String(args?.output ?? '').trim(), slot: 'build' }, group.name),
+        tags: [group.name, 'build'],
+        allowedTools: usableTools(),
+      })
+      groups.update(group.id, { members: [...members, bot.name] })
+      audit.write({ kind: 'team-add', message: `加岗位 ${bot.name} → ${group.name}（${members.length + 1} 人）`, hint: '' })
+      return { ok: true, group: group.name, added: bot.name, members: members.length + 1 }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'hive_team_remove',
+    description: '从团队撤下一个岗位（主管用）。默认只停用不删除；主管、质检、合规不可撤。',
+    parameters: {
+      group: { type: 'string', required: true, description: '团队（群）名或 id' },
+      name: { type: 'string', required: true, description: '要撤下的岗位名' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: true,
+        properties: {
+          ok: { type: 'boolean', required: true },
+          group: { type: 'string' },
+          removed: { type: 'string' },
+          mode: { type: 'string' },
+          members: { type: 'number' },
+          message: { type: 'string' },
+        },
+      },
+      render: textRender,
+    },
+    async execute(args) {
+      const group = groups.find(String(args?.group ?? ''))
+      if (group === undefined) return { ok: false, message: `没有这个团队：${String(args?.group ?? '')}` }
+      const members = Array.isArray(group.members) ? group.members : []
+      const name = String(args?.name ?? '').trim()
+      if (!members.includes(name)) return { ok: false, message: `${name} 不在这个团队里` }
+      if (members[0] === name) return { ok: false, message: '主管不能撤：团队得有一个人负责' }
+      const bot = bots.find(name)
+      const tags = Array.isArray(bot?.tags) ? bot.tags : []
+      if (tags.includes('review') || tags.includes('guard')) {
+        return { ok: false, message: `${name} 是监督岗（质检/合规），不能撤` }
+      }
+      if (bot !== undefined) bots.setOnline(bot.id, false)
+      groups.update(group.id, { members: members.filter(item => item !== name) })
+      audit.write({ kind: 'team-remove', message: `撤下 ${name} → ${group.name}（停用，未删除）`, hint: '' })
+      return { ok: true, group: group.name, removed: name, mode: 'offline', members: members.length - 1 }
+    },
+  }))
 
   ctx.tools.register(defineTool({
     name: 'hive_org_create',
