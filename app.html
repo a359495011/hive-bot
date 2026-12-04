@@ -135,10 +135,23 @@ async function openGroup(id, quiet) {
   $('count').textContent = g ? ((g.members || []).length + ' 人') : ''
   try {
     const log = await fetch('/hive/groups/log?group=' + encodeURIComponent(id) + '&limit=20', { headers: { accept: 'application/json' } }).then(r => r.json())
-    const items = (log.events || log.messages || []).slice(-20)
+    const items = (log.messages || log.events || []).slice(-20)
+    const who = m => {
+      const f = m.from || {}
+      if (f.kind === 'human') return '我'
+      if (f.name) return f.name
+      return f.botId || 'Bot'
+    }
+    const when = m => {
+      const t = Number(m.createdAt || 0)
+      if (!t) return ''
+      const d = new Date(t)
+      return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
+    }
     $('msgs').innerHTML = items.length === 0
       ? '<div class="empty"><div class="big">🐳</div><div>还没有消息，说一句试试</div></div>'
-      : items.map(e => '<div class="msg"><div class="who">' + (e.from?.name || e.from || '') + '</div><div class="bub">' + (e.text || '') + '</div></div>').join('')
+      : items.map(m => '<div class="msg"><div class="who">' + who(m) + ' · ' + when(m) + '</div><div class="bub">' + String(m.text || '') + '</div></div>').join('')
+    $('msgs').scrollTop = $('msgs').scrollHeight
   } catch { $('msgs').innerHTML = '<div class="empty">读取消息失败</div>' }
   load()
 }
