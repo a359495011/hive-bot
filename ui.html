@@ -951,6 +951,17 @@
     } catch (err) { alert('保存失败：' + err.message) }
   })
 
+
+  // —— 首屏统一入口（放在最后，覆盖前面所有同名定义）——
+  window.__openHall = function () {
+    var h = document.getElementById('hall')
+    if (!h) return
+    h.classList.add('on')
+    paintBots()
+  }
+  window.addEventListener('load', function () {
+    setTimeout(function () { try { window.__openHall() } catch (e) { console.error('[hall]', e) } }, 900)
+  })
 </script>
 </body>
 </html>
