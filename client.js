@@ -440,26 +440,17 @@ window.__ModuleLoader__.load({
         // 探针：确认 ctx.uiWorkspace 是否存在、有哪些方法（用于诊断 openSession）
         const probeUiWorkspace = async () => {
           try {
-            // 自测：切到某成员会话 → 校验 → 切回主会话（净效果为零）
             const w = ctx.uiWorkspace
-            const sel = w?.selection
-            const snapOf = () => { try { return String(sel?.getSnapshot?.()?.sessionId ?? '') } catch { return '' } }
-            const main = String(w?.mainReference?.sessionId ?? '')
-            const result = { probe: 'switch-test', main, before: snapOf(), target: '', afterTarget: '', back: '' }
-            try {
-              const data = await fetch('/hive/sidebar.json', { headers: { accept: 'application/json' } }).then(r => r.json())
-              const team = (data?.teams ?? []).find(t => (t.memberList ?? []).length > 1)
-              const member = team?.memberList?.find(m => m.sessionId && m.sessionId !== main)
-              if (member?.sessionId) {
-                result.target = member.sessionId
-                sel.set({ sessionId: member.sessionId })
-                await new Promise(r => setTimeout(r, 300))
-                result.afterTarget = snapOf()
-                if (main !== '') { sel.set({ sessionId: main }); await new Promise(r => setTimeout(r, 200)) }
-                result.back = snapOf()
-              }
-            } catch (e) { result.error = String(e?.message ?? e) }
-            const payload = encodeURIComponent(JSON.stringify(result))
+            const keysOf = o => (o ? Object.keys(o).map(k => [k, typeof o[k]]) : [])
+            const payload = encodeURIComponent(JSON.stringify({
+              probe: 'nav',
+              layout: keysOf(ctx.layout),
+              navigation: keysOf(ctx.layout?.navigation),
+              panels: keysOf(ctx.layout?.panels),
+              sessions: keysOf(ctx.sessions),
+              wsView: keysOf(w?.view),
+              wsMainReady: keysOf(w?.mainReference?.readiness),
+            }))
             fetch('/hive/debug/dom?payload=' + payload, { headers: { accept: 'application/json' } }).catch(() => {})
           } catch (e) { /* 探针失败不影响功能 */ }
         }
