@@ -397,12 +397,17 @@ window.__ModuleLoader__.load({
                   h('span', { style: { width: 12, opacity: 0.6 } }, expanded ? '▾' : '▸'),
                   h('span', { style: { flex: 1 } }, team.name),
                   h('span', { style: { opacity: 0.5, fontSize: 11 } }, String(team.count ?? 0))),
-                expanded ? h('div', {}, ...(team.members ?? []).map(name => h('div', {
-                  key: name,
-                  style: { display: 'flex', alignItems: 'center', gap: 8, padding: '4px 8px 4px 28px', opacity: 0.85 },
-                },
-                  h('span', { style: { width: 24, height: 24, borderRadius: 8, background: '#eef4fa', color: '#2f6f9f', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12 } }, String(name).slice(0, 2)),
-                  h('span', {}, name)))) : null)
+                expanded ? h('div', {}, ...(team.memberList ?? team.members ?? []).map(item => {
+                  const name = typeof item === 'string' ? item : item.name
+                  const sid = typeof item === 'string' ? '' : item.sessionId
+                  return h('div', {
+                    key: name,
+                    style: { display: 'flex', alignItems: 'center', gap: 8, padding: '4px 8px 4px 28px', opacity: 0.85, cursor: 'pointer' },
+                    onClick: () => open(sid),
+                  },
+                    h('span', { style: { width: 24, height: 24, borderRadius: 8, background: '#eef4fa', color: '#2f6f9f', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12 } }, String(name).slice(0, 2)),
+                    h('span', { style: { flex: 1 } }, name))
+                })) : null)
             }))
         }
 
