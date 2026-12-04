@@ -78,7 +78,9 @@ export function apply(ctx, config = {}) {
   const isBase = configuredMode === 'base'
     ? true
     : configuredMode === 'queen' ? false : !existsSync(join(pluginRoot, 'packs'))
-  const store = new BotStore(dshHome, hiveHome)
+  const store = new BotStore(dshHome, hiveHome, {
+    onBlocked: reason => log.warn('写入被拒（本进程只读）：%s', String(reason ?? '未知原因')),
+  })
   // 审计是证据：拦截、暂停、面板动作都落盘，客户能直接把文件回传。
   const audit = new AuditLog(hiveHome)
   // 密钥：值不进 bots.json；审计与 HTTP 回包统一脱敏。

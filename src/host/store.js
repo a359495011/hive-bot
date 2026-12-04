@@ -25,7 +25,7 @@ export class BotStore {
   /**
    * @param {string} dshHome - DSH 家目录（$DSH_HOME）。
    */
-  constructor(dshHome, hiveHome = join(dshHome, 'hivebot')) {
+  constructor(dshHome, hiveHome = join(dshHome, 'hivebot'), options = {}) {
     this.file = join(hiveHome, 'bots.json')
     this.workspace = join(hiveHome, 'workspace')
     // 写者租约：抢到才写，抢不到整进程只读（fail-closed）。
@@ -34,6 +34,8 @@ export class BotStore {
     this.lock = new HomeLock(hiveHome)
     this.readOnly = false
     this.lastWriteBlocked = undefined
+    // 写入被丢弃时必须有人知道：默认不静默
+    this.onBlocked = options.onBlocked
     this.timer = undefined
     this.pending = undefined
   }
@@ -119,8 +121,14 @@ export class BotStore {
     try { this.lock.release() } catch { /* 释放失败不影响退出 */ }
   }
 
+  /** 写入被拦时必须留痕并通知上层，不许静默丢弃。 */
+  blockedWrite() {
+    this.lastWriteBlocked = this.lock.reason
+    try { this.onBlocked?.(this.lastWriteBlocked) } catch { /* 上层回调失败不影响主流程 */ }
+  }
+
   save(state) {
-    if (this.readOnly) { this.lastWriteBlocked = this.lock.reason; return }
+    if (this.readOnly) { this.blockedWrite(); return }
     this.pending = state
     if (this.timer !== undefined) return
     this.timer = setTimeout(() => {
@@ -135,7 +143,7 @@ export class BotStore {
 
   /** 立刻落盘（关闭前用）。 */
   flush() {
-    if (this.readOnly) { this.lastWriteBlocked = this.lock.reason; return }
+    if (this.readOnly) { this.blockedWrite(); return }
     if (this.timer !== undefined) { clearTimeout(this.timer); this.timer = undefined }
     const snapshot = this.pending
     this.pending = undefined
