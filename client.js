@@ -493,6 +493,33 @@ window.__ModuleLoader__.load({
         }
         welcomeOnce()
 
+        // 左栏替换：把 DSH 左栏内容换成我们的团队列表（鱼鱼那种）
+        const paintSidebar = async () => {
+          try {
+            const col = document.querySelector('[class*="sidebarCol"]')
+            if (!col) return
+            if (col.querySelector('#hive-side-teams')) return
+            const data = await fetch('/hive/sidebar.json', { headers: { accept: 'application/json' } })
+              .then(r => r.json()).catch(() => null)
+            const teams = Array.isArray(data?.teams) ? data.teams : []
+            if (teams.length === 0) return
+            const box = document.createElement('div')
+            box.id = 'hive-side-teams'
+            box.style.cssText = 'padding:10px 8px;font-size:13px;height:100%;overflow:auto'
+            box.innerHTML = '<div style="font-weight:600;margin:2px 8px 10px;font-size:14px">HiveBot</div>'
+              + teams.map(t => `<div data-team="${t.id}" data-name="${t.name}" style="display:flex;gap:8px;align-items:center;padding:7px 8px;border-radius:8px;cursor:pointer"><span style="width:6px;height:6px;background:#3aa675;border-radius:50%"></span><span style="flex:1">${t.name}</span><span style="opacity:.5;font-size:11px">${t.count}</span></div>`).join('')
+            box.addEventListener('click', event => {
+              const row = event.target.closest('[data-team]')
+              if (!row) return
+              try { ctx.layout.selectPanel('hive') } catch { /* 面板未就绪 */ }
+            })
+            ;[...col.children].forEach(node => { node.style.display = 'none' })
+            col.appendChild(box)
+          } catch { /* 结构不符就算了 */ }
+        }
+        setTimeout(paintSidebar, 1500)
+        setInterval(paintSidebar, 5000)
+
         // 左栏注入：把鱼鱼那种「团队列表」放进来（先做骨架，点团队切到面板）
         const paintSidebarTeams = async () => {
           try {
