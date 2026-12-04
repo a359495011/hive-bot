@@ -107,6 +107,16 @@ export class GroupService {
     })
   }
 
+  /** 删除一个群（建组织回滚用；消息留在 state 里不清理，便于排查）。 */
+  remove(groupId) {
+    const state = this.state()
+    const before = state.groups.length
+    state.groups = state.groups.filter(group => group.id !== groupId)
+    if (state.groups.length === before) return false
+    this.store.save(state)
+    return true
+  }
+
   create({ name, members, avatar, tagline, protocol, kind, dmBotId }) {
     const state = this.state()
     const groupName = String(name ?? '').trim()

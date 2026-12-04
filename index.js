@@ -30,6 +30,8 @@ import { MemoryStore } from './src/host/memory.js'
 import { LedgerStore } from './src/host/ledger.js'
 import { SecretStore } from './src/host/secrets.js'
 import { availableBytes, trimToBytes, MAX_ENTRY_BYTES } from './src/host/budget.js'
+import { createOrganization } from './src/host/org.js'
+import { parseYaml } from './src/host/workflow-yaml.js'
 import { createToolGate } from './src/host/tool-gate.js'
 import { ErrorCode } from './src/host/errors.js'
 
@@ -1105,6 +1107,39 @@ export function apply(ctx, config = {}) {
     return { caller, scope, botId: caller?.id, group: undefined }
   }
   const canWriteTeamMemory = caller => caller === undefined || ['合衍主脑', '工蜂'].includes(caller.name)
+
+  ctx.tools.register(defineTool({
+    name: 'hive_org_create',
+    description: '按组织骨架一句话建组织：读 packs/_skeleton 下的模板，建群 + 建岗位（组长/生产/质检/合规）。失败自动回滚，不留半成品。',
+    parameters: {
+      pack: { type: 'string', description: '骨架模板名，如「文案组」「客服组」「学习组」。' },
+    },
+    output: {
+      schema: {
+        type: 'object', additionalProperties: false, properties: {
+          ok: { type: 'boolean', required: true },
+          groupId: { type: 'string', required: true },
+          botCount: { type: 'number', required: true },
+          errors: { type: 'array', items: { type: 'string' }, required: true },
+        },
+      },
+      render: textRender,
+    },
+    async execute(args) {
+      const pack = String(args?.pack ?? '').trim()
+      if (pack === '' || pack.includes('..') || pack.includes('/')) throw new Error('模板名不合法')
+      const file = join(pluginRoot, 'packs', '_skeleton', pack + '.yaml')
+      if (!existsSync(file)) throw new Error('没有这个骨架模板：' + pack)
+      const skeleton = parseYaml(readFileSync(file, 'utf8'))
+      const result = await createOrganization({ skeleton, bots, groups, log })
+      return {
+        ok: result.ok,
+        groupId: result.group?.id ?? '',
+        botCount: result.bots?.length ?? 0,
+        errors: result.errors ?? [],
+      }
+    },
+  }))
 
   ctx.tools.register(defineTool({
     name: 'hive_memory_add',
