@@ -97,31 +97,44 @@ function avatarStack(members) {
 
 async function load() {
   try {
-    const [d] = await Promise.all([fetch('/hive/groups', { headers: { accept: 'application/json' } }).then(r => r.json()), loadDuties()])
-    const TESTY = /测试|验证|QA|demo|Demo/i
-    const groups = (d.groups || []).filter(g => g.kind !== 'dm' && !TESTY.test(g.name))
-    if (groups.length === 0) {
+    const [d] = await Promise.all([fetch('/hive/sidebar.json', { headers: { accept: 'application/json' } }).then(r => r.json()), loadDuties()])
+    const teams = (d.teams || [])
+    if (teams.length === 0) {
       $('list').innerHTML = '<div class="sect">还没有团队。对主脑说「建一个女装文案组」。</div>'
       return
     }
-    $('list').innerHTML = '<div class="sect">团队</div>'
-      + groups.map(g => {
-          const open = current === g.id
-          const members = g.members || []
-          // 组头只放 ▸ + 名字 + 人数（与 ds-bot 一致，不放头像堆叠）
-          return '<div class="row" data-id="' + g.id + '" data-toggle="1">'
+    const who = item => {
+      const f = item.from || {}
+      if (f.kind === 'human') return '我'
+      return f.name || 'Bot'
+    }
+    const recent = teams.slice(0, 3)
+    $('list').innerHTML = '<div class="sect">最近</div>'
+      + recent.map(t => '<div class="task" data-id="' + t.id + '">'
+          + '<div class="avs">' + (t.memberList || []).slice(0, 3).map(m => '<span>' + String(m.name).slice(0, 1) + '</span>').join('') + '</div>'
+          + '<div class="t"><b>' + t.name + '</b><i>' + (t.last || '（还没有消息）') + '</i></div>'
+          + '<span class="dot"></span></div>').join('')
+      + '<div class="sect">团队</div>'
+      + teams.map(t => {
+          const open = current === t.id
+          const members = (t.memberList || []).map(m => m.name)
+          return '<div class="row" data-id="' + t.id + '" data-toggle="1">'
             + '<span style="width:12px;opacity:.6">' + (open ? '▾' : '▸') + '</span>'
-            + '<span class="nm">' + g.name + '</span><span class="ct">' + members.length + '</span></div>'
-            + (open ? members.map(m => {
-                const info = duties[m] || { text: '团队成员', status: 'idle', pending: 0 }
+            + '<span class="nm">' + t.name + '</span><span class="ct">' + members.length + '</span></div>'
+            + (open ? (t.memberList || []).map(m => {
+                const info = duties[m.name] || { text: '团队成员', status: 'idle', pending: 0 }
                 const color = info.status === 'running' ? '#3aa675' : info.status === 'cold' ? '#c9c4b6' : '#a9c7e2'
                 const mark = info.pending > 0
                   ? '<span class="dia" title="有活待处理"></span>'
                   : '<span class="dot" style="background:' + color + '"></span>'
-                return '<div class="mem" data-member="' + m + '"><div class="av">' + String(m).slice(0, 2) + '</div>'
-                  + '<div class="d"><b>' + m + '</b><i>' + info.text + '</i></div>' + mark + '</div>'
+                return '<div class="mem" data-member="' + m.name + '"><div class="av">' + String(m.name).slice(0, 2) + '</div>'
+                  + '<div class="d"><b>' + m.name + '</b><i>' + info.text + '</i></div>' + mark + '</div>'
               }).join('') : '')
         }).join('')
+    if (current === null) {
+      const first = teams.find(t => t.name === '女装文案组') || teams[0]
+      if (first) openGroup(first.id)
+    }
   } catch (e) {
     $('list').innerHTML = '<div class="sect">读取失败：' + e.message + '</div>'
   }
