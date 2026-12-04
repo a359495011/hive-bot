@@ -119,6 +119,28 @@ export function normalizeDefinition(raw) {
       errors.push(`节点 ${id} 的 priority 只能是 foreground / interactive / background`)
     }
 
+    // 任务卡：写集（允许改哪些文件）与验收判据（跑什么、看到什么算过）
+    let writeSet = []
+    if (entry.write_set !== undefined || entry.writeSet !== undefined) {
+      const rawWrite = entry.write_set ?? entry.writeSet
+      if (!Array.isArray(rawWrite)) errors.push(`节点 ${id} 的 write_set 要写成数组，例如 [src/a.js]`)
+      else writeSet = rawWrite.map(item => String(item).trim()).filter(Boolean)
+    }
+    let acceptance
+    if (entry.acceptance !== undefined) {
+      const rawAccept = entry.acceptance
+      if (typeof rawAccept === 'string') {
+        acceptance = { command: rawAccept.trim(), expect: '' }
+      } else if (rawAccept !== null && typeof rawAccept === 'object') {
+        const command = String(rawAccept.command ?? '').trim()
+        const expect = String(rawAccept.expect ?? '').trim()
+        if (command === '' || expect === '') errors.push(`节点 ${id} 的 acceptance 要同时写 command 与 expect`)
+        acceptance = { command, expect }
+      } else {
+        errors.push(`节点 ${id} 的 acceptance 格式不对`)
+      }
+    }
+
     nodes.push({
       id,
       type: rawType,
@@ -142,6 +164,8 @@ export function normalizeDefinition(raw) {
       },
       approvalTimeoutMs: Number(entry.approval_timeout_ms ?? entry.approvalTimeoutMs ?? 12 * 3600 * 1000),
       ...nodePolicy === undefined ? {} : { onFail: nodePolicy },
+      ...writeSet.length > 0 ? { writeSet } : {},
+      ...acceptance === undefined ? {} : { acceptance },
     })
   })
 
@@ -341,6 +365,18 @@ export function validateDefinition(definition, resolveBot, options = {}) {
 /**
  * 工作流运行器：只管派谁、谁就绪、谁失败；投递与会话交给下游。
  */
+/** 任务卡契约文案：写集 + 验收判据。没有就返回空串。 */
+export function cardContract(node) {
+  let extra = ''
+  if (Array.isArray(node?.writeSet) && node.writeSet.length > 0) {
+    extra += `\n\n【写集】只允许改这些文件：${node.writeSet.join('、')}；越界视为不合格。`
+  }
+  if (node?.acceptance !== undefined && node.acceptance.command !== '') {
+    extra += `\n\n【验收判据】跑：${node.acceptance.command}\n看到（含）：${node.acceptance.expect}\n判据不满足就如实报未过，不许说完成。`
+  }
+  return extra
+}
+
 export class WorkflowRunner {
   /**
    * @param {import('./bots.js').BotManager} bots
@@ -713,6 +749,8 @@ export class WorkflowRunner {
         composed = text + "\n\n【历史规则参考】暂无相关历史规则，按你的判断来做。"
       }
     }
+    // 任务卡契约：写集与验收判据必须进提示词，模型才知道边界和过门标准
+    composed += cardContract(node)
     const limit = node.maxInputChars ?? 8000
     if (composed.length <= limit) return composed
     return composed.slice(0, limit) + `\n\n[已截断：原始 ${composed.length} 字，上限 ${limit}]`
