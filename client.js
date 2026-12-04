@@ -203,10 +203,11 @@ window.__ModuleLoader__.load({
     }
 
     function QueenShell({ state }) {
-      // 面板直接就是工作台：与 /hive/ui 同一套界面，不再两套。
+      // 占住主区域，顶部保留 DSH 的 应用/编辑（鱼鱼那种进入方式）。
+      // 工作台从 HiveBot 里进（/hive/workbench）。
       return h('iframe', {
         key: 'hive-frame',
-        src: '/hive/workbench',
+        src: '/hive/ui',
         title: 'HiveBot',
         style: { width: '100%', height: '100%', minHeight: '620px', border: '0', display: 'block' },
       })
