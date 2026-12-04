@@ -420,7 +420,7 @@ window.__ModuleLoader__.load({
         const btn = document.createElement('div')
         btn.id = 'hive-open-btn'
         btn.textContent = '🐳 HiveBot'
-        btn.style.cssText = 'position:fixed;left:64px;bottom:14px;z-index:99998;padding:6px 12px;border:1px solid #e6e1d6;background:#fff;border-radius:12px;cursor:pointer;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.06)'
+        btn.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:99998;padding:6px 12px;border:1px solid #e6e1d6;background:#fff;border-radius:12px;cursor:pointer;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.06)'
         btn.onclick = openApp
         document.body.appendChild(btn)
         return
