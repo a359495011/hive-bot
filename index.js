@@ -899,6 +899,15 @@ export function apply(ctx, config = {}) {
               }
               if (method !== 'GET') return panelReply(res, 405, { ok: false, message: '只允许 GET 或 POST' })
               const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+              if (url.pathname === '/hive/market/page') {
+                try {
+                  const page = readFileSync(join(pluginRoot, 'market.html'))
+                  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+                  return res.end(page)
+                } catch (error) {
+                  return panelReply(res, 500, { ok: false, message: `市场页读不到：${String(error?.message ?? error)}` })
+                }
+              }
               if (url.pathname === '/hive/market') return panelReply(res, 200, marketPayload())
               if (url.pathname === '/hive/shell/state') return panelReply(res, 200, shellState())
               // 极简创世界面：群列表 / 群历史 / 页面本体

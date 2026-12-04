@@ -401,6 +401,21 @@ window.__ModuleLoader__.load({
           order: 20,
         }, () => h(App, {})))
 
+        try {
+          ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+            name: 'settings.general.item',
+            id: 'hive-market',
+            order: 60,
+            label: () => '编制包市场',
+          }, () => h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 0' } },
+            h('div', {}, h('div', { style: { fontWeight: 600 } }, '编制包市场'), h('div', { style: { fontSize: 12, opacity: 0.7 } }, '角色与团队包，安装在本机')),
+            h('button', {
+              type: 'button',
+              style: { border: '1px solid #e2ded2', background: '#fff', borderRadius: 10, padding: '6px 14px', cursor: 'pointer', fontSize: 12 },
+              onClick: () => window.open('/hive/market/page', '_blank'),
+            }, '打开'))))
+        } catch { /* 宿主没有这个槽位就算了 */ }
+
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist',
           id: 'hive',
