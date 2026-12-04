@@ -1,8 +1,9 @@
 {
   "name": "@local/hive-bot",
   "version": "0.3.0",
+  "displayName": "HiveBot",
   "private": true,
-  "description": "Hive: long-lived Bot teams for DeepSeek Harness, natively",
+  "description": "一个人带一支 AI 团队：建岗、派活、群聊、本地数据不出网。",
   "license": "Apache-2.0",
   "author": "a359495011",
   "type": "module",
