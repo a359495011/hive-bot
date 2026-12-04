@@ -21,6 +21,9 @@
   .row:hover{background:#f1eee6}
   .row .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .row .ct{font-size:11px;color:var(--dim)}
+  .avs{display:flex}
+  .avs span{width:18px;height:18px;border-radius:6px;background:#e6eef6;color:#356a94;font-size:10px;display:flex;align-items:center;justify-content:center;margin-left:-4px;border:1px solid #faf8f3}
+  .avs span:first-child{margin-left:0}
   .mem{display:flex;align-items:center;gap:8px;padding:5px 8px 5px 26px;border-radius:8px;cursor:pointer}
   .mem:hover{background:#f1eee6}
   .mem .av{width:26px;height:26px;border-radius:8px;background:#eef4fa;color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:12px}
@@ -65,27 +68,45 @@
 <script>
 const $ = id => document.getElementById(id)
 let current = null
+let duties = {}
+
+async function loadDuties() {
+  try {
+    const s = await fetch('/hive/status', { headers: { accept: 'application/json' } }).then(r => r.json())
+    duties = {}
+    for (const b of (s.bots || [])) {
+      duties[b.name] = { text: String(b.instructions || '').replace(/^你是[^，,。]*[，,。]\s*/, '').slice(0, 18), status: b.status || 'idle' }
+    }
+  } catch { duties = {} }
+}
+
+function avatarStack(members) {
+  return '<span class="avs">' + (members || []).slice(0, 3).map(m => '<span>' + String(m).slice(0, 1) + '</span>').join('') + '</span>'
+}
 
 async function load() {
   try {
-    const d = await fetch('/hive/groups', { headers: { accept: 'application/json' } }).then(r => r.json())
+    const [d] = await Promise.all([fetch('/hive/groups', { headers: { accept: 'application/json' } }).then(r => r.json()), loadDuties()])
     const groups = (d.groups || []).filter(g => g.kind !== 'dm')
     if (groups.length === 0) {
       $('list').innerHTML = '<div class="sect">还没有团队。对主脑说「建一个女装文案组」。</div>'
       return
     }
-    const recent = groups.slice(0, 3)
-    const teams = groups
-    $('list').innerHTML = '<div class="sect">最近</div>'
-      + recent.map(g => '<div class="row" data-id="' + g.id + '"><span class="nm">' + g.name + '</span><span class="ct">' + (g.members || []).length + '</span></div>').join('')
-      + '<div class="sect">团队</div>'
-      + teams.map(g => {
+    $('list').innerHTML = '<div class="sect">团队</div>'
+      + groups.map(g => {
           const open = current === g.id
+          const members = g.members || []
           return '<div class="row" data-id="' + g.id + '" data-toggle="1">'
             + '<span style="width:12px;opacity:.6">' + (open ? '▾' : '▸') + '</span>'
-            + '<span class="nm">' + g.name + '</span><span class="ct">' + (g.members || []).length + '</span></div>'
-            + (open ? (g.members || []).map(m => '<div class="mem"><div class="av">' + String(m).slice(0, 2) + '</div>'
-                + '<div class="d"><b>' + m + '</b><i>' + (g.tagline || '团队成员') + '</i></div><span class="dot"></span></div>').join('') : '')
+            + avatarStack(members)
+            + '<span class="nm">' + g.name + '</span><span class="ct">' + members.length + '</span></div>'
+            + (open ? members.map(m => {
+                const info = duties[m] || { text: '团队成员', status: 'idle' }
+                const color = info.status === 'running' ? '#3aa675' : info.status === 'cold' ? '#c9c4b6' : '#a9c7e2'
+                return '<div class="mem"><div class="av">' + String(m).slice(0, 2) + '</div>'
+                  + '<div class="d"><b>' + m + '</b><i>' + info.text + '</i></div>'
+                  + '<span class="dot" style="background:' + color + '"></span></div>'
+              }).join('') : '')
         }).join('')
   } catch (e) {
     $('list').innerHTML = '<div class="sect">读取失败：' + e.message + '</div>'
