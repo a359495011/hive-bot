@@ -374,6 +374,11 @@ window.__ModuleLoader__.load({
             const snapOf = () => { try { return String(sel.getSnapshot?.()?.sessionId ?? '') } catch { return '' } }
             const prev = snapOf()
             try {
+              // 首选 openSession：原型链方法，真正导航
+              if (typeof ctx.uiWorkspace?.openSession === 'function') {
+                ctx.uiWorkspace.openSession(sessionId)
+                return
+              }
               sel.set({ sessionId })
             } catch (error) {
               console.warn('[hive] 切会话抛错：' + String(error?.message ?? error))
@@ -477,9 +482,24 @@ window.__ModuleLoader__.load({
           const sid = data.sessionId
           if (typeof sid !== 'string' || sid.trim() === '') { reply(false, 'sessionId 必须是非空字符串'); return }
           const sel = ctx.uiWorkspace?.selection
-          if (typeof sel?.set !== 'function') { reply(false, '宿主不支持切会话（缺少 selection.set）'); return }
-          const snapOf = () => { try { return String(sel.getSnapshot?.()?.sessionId ?? '') } catch { return '' } }
+          const snapOf = () => { try { return String(sel?.getSnapshot?.()?.sessionId ?? '') } catch { return '' } }
           const prev = snapOf()
+          // 首选 openSession（原型链上的方法，真正导航）
+          if (typeof ctx.uiWorkspace?.openSession === 'function') {
+            try {
+              ctx.uiWorkspace.openSession(sid)
+              const now = snapOf()
+              if (now === sid || now === '') { reply(true); return }
+              if (typeof sel?.set === 'function') sel.set({ sessionId: sid })
+              const after = snapOf()
+              reply(after === sid, after === sid ? undefined : `未能切换到该会话（实际 ${after || '空'}）`)
+              return
+            } catch (error) {
+              reply(false, String(error?.message ?? error))
+              return
+            }
+          }
+          if (typeof sel?.set !== 'function') { reply(false, '宿主不支持切会话（缺少 openSession/selection.set）'); return }
           try {
             sel.set({ sessionId: sid })
           } catch (error) {
