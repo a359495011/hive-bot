@@ -68,7 +68,7 @@ for (const file of files) {
     industry: String(doc.scene ?? '通用'),
     pack_version: 1,
     min_hivebot_version: '0.3.0',
-    path: `${packName}.hive-pack.json`,
+    path: `本地/${packName}.hive-pack.json`,
     url: '',
     bytes,
     sha256,
