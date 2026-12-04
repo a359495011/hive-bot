@@ -461,6 +461,32 @@ window.__ModuleLoader__.load({
         document.addEventListener('DOMContentLoaded', hidePanelTitle)
         setInterval(hidePanelTitle, 1500)
 
+        // 左栏注入：把鱼鱼那种「团队列表」放进来（先做骨架，点团队切到面板）
+        const paintSidebarTeams = async () => {
+          try {
+            if (document.getElementById('hive-side-teams')) return
+            const anchors = [...document.querySelectorAll('div,section,aside,nav')]
+              .filter(node => node.children.length > 0 && /工作区/.test(node.textContent || '') && (node.textContent || '').length < 400)
+            const anchor = anchors[0]
+            if (!anchor) return
+            const list = await fetch('/hive/groups', { headers: { accept: 'application/json' } }).then(r => r.json()).catch(() => ({ groups: [] }))
+            const groups = Array.isArray(list.groups) ? list.groups.slice(0, 12) : []
+            if (groups.length === 0) return
+            const box = document.createElement('div')
+            box.id = 'hive-side-teams'
+            box.style.cssText = 'margin:8px 0;padding:6px;border-top:1px solid rgba(0,0,0,.06)'
+            box.innerHTML = '<div style="font-size:11px;opacity:.6;margin:2px 6px 6px">HiveBot 团队</div>'
+              + groups.map(g => `<div data-team="${g.id}" style="display:flex;align-items:center;gap:8px;padding:6px;border-radius:8px;cursor:pointer;font-size:13px"><span style="opacity:.7">▾</span><span>${g.name}</span><span style="margin-left:auto;opacity:.5;font-size:11px">${(g.members || []).length}</span></div>`).join('')
+            box.addEventListener('click', event => {
+              const row = event.target.closest('[data-team]')
+              if (!row) return
+              select()
+            })
+            anchor.parentElement?.insertBefore(box, anchor.nextSibling) || anchor.appendChild(box)
+          } catch { /* 左栏结构不符就算了 */ }
+        }
+        setInterval(paintSidebarTeams, 4000)
+
         const select = () => { try { ctx.layout.selectPanel('hive') } catch { /* 面板未就绪 */ } }
         setTimeout(select, 500)
         setTimeout(select, 1500)
