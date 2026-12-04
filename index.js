@@ -264,6 +264,35 @@ export function apply(ctx, config = {}) {
       rs.turns += 1
       if (rs.turns % 3 === 0) { rs.due += 1; rs.lastDueAt = Date.now() }
       bot.reviewStats = rs
+      // 记忆 review：每 3 回合一次，默认关（HIVE_MEMORY_REVIEW=1 开）；只写 own 草稿。
+      const reviewBusy = queue.state().queue.some(task => task.botId === bot.id && task.state === 'queued')
+      if (process.env.HIVE_MEMORY_REVIEW === '1' && bot.reviewing !== true && !reviewBusy && rs.turns % 3 === 0) {
+        bot.reviewing = true
+        const reviewPrompt = '【系统请求，不是用户消息】请从上面的对话里提炼最多 2 条值得跨会话记住的事：'
+          + '用户偏好、决定、纠正、不该再问的事实。不记寒暄、临时状态、工具输出、密钥。'
+          + '只输出 JSON，不要解释：{"entries":[{"text":"..."}]}，没有就输出 {"entries":[]}。'
+        void bots.send({ botId: bot.id, text: reviewPrompt, timeoutMs: 60000 }).then(result => {
+          const raw = String(result?.reply ?? '')
+          const match = raw.match(/\{[\s\S]*\}/)
+          if (!match) return
+          let data
+          try { data = JSON.parse(match[0]) } catch { return }
+          const entries = Array.isArray(data?.entries) ? data.entries.slice(0, 2) : []
+          let added = 0
+          for (const item of entries) {
+            const text = String(item?.text ?? '').trim().slice(0, 300)
+            if (text === '') continue
+            try {
+              memory.add({ scope: 'own', botId: bot.id, text, source: 'review', by: '记忆官' })
+              added += 1
+            } catch (error) {
+              log.warn('记忆 review 拒收：%s', String(error?.message ?? error))
+            }
+          }
+          if (added > 0) log.info('记忆 review：%s 新增 %d 条', bot.name, added)
+        }).catch(error => log.warn('记忆 review 失败：%s', String(error?.message ?? error)))
+          .finally(() => { bot.reviewing = false })
+      }
       // steward-lite：过线且无结构化信号时生成 checkpoint（默认关闭，开关 HIVE_STEWARD=1）。
       // 字节预算：窗口可配，预留 25%（不低于 16KB），余量决定压缩时机。
       const windowBytes = Number(process.env.HIVE_WINDOW_BYTES ?? 2_000_000)
