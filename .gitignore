@@ -20,3 +20,6 @@ id_rsa*
 id_ed25519*
 # 原创门禁的机器报告：可随时重跑，不入库
 orig-gate.json
+
+tools/_upgrade-run.ps1
+tools/_upgrade-*.log
