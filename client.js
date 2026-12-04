@@ -302,11 +302,8 @@ window.__ModuleLoader__.load({
     }
 
     function HiveIcon() {
-      return h('img', {
-        src: '/hive/assets/avatar-whale-final.png',
-        alt: 'HiveBot',
-        style: { width: 22, height: 22, borderRadius: 6, objectFit: 'cover', display: 'inline-block' },
-      })
+      // 图标删掉：侧栏只留文字
+      return h('span', { style: { display: 'none' } })
     }
 
     function App() {
