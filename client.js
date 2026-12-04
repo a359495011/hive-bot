@@ -397,21 +397,15 @@ window.__ModuleLoader__.load({
           if (!layer) {
             layer = document.createElement('div')
             layer.id = 'hive-wb'
-            layer.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#f4f1ea;display:flex;flex-direction:column'
-            const bar = document.createElement('div')
-            bar.style.cssText = 'height:38px;display:flex;align-items:center;gap:8px;padding:0 12px;background:#faf8f3;border-bottom:1px solid #e8e3d8;font-size:13px'
-            const back = document.createElement('button')
-            back.textContent = '← 返回 DSH'
-            back.style.cssText = 'border:1px solid #e6e1d6;background:#fff;border-radius:8px;padding:4px 10px;cursor:pointer;font-size:12px'
-            back.onclick = () => { layer.style.display = 'none' }
-            const title = document.createElement('span')
-            title.textContent = 'HiveBot'
-            title.style.cssText = 'font-weight:600'
-            bar.appendChild(back); bar.appendChild(title)
+            layer.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#f4f1ea;display:flex'
             const frame = document.createElement('iframe')
             frame.src = '/hive/app'
-            frame.style.cssText = 'flex:1;border:0;width:100%'
-            layer.appendChild(bar); layer.appendChild(frame)
+            frame.style.cssText = 'flex:1;border:0;width:100%;height:100%'
+            const back = document.createElement('button')
+            back.textContent = '← 返回 DSH'
+            back.style.cssText = 'position:absolute;left:16px;bottom:16px;z-index:2;border:1px solid #e6e1d6;background:#fff;border-radius:12px;padding:7px 13px;cursor:pointer;font-size:12.5px;box-shadow:0 4px 14px rgba(0,0,0,.08)'
+            back.onclick = () => { layer.style.display = 'none' }
+            layer.appendChild(frame); layer.appendChild(back)
             document.body.appendChild(layer)
           }
           layer.style.display = 'flex'
