@@ -1,0 +1,67 @@
+# 升级：切 pin → 装 → 自检 → 交给体检脚本重启
+# 用法: pwsh -NoProfile -File tools\upgrade.ps1 -To <commit> [-DryRun]
+param(
+  [Parameter(Mandatory = $true)][string]$To,
+  [string]$Repo = 'D:\deepseekH\hive-bot',
+  [string]$Profile = 'C:\Users\Administrator\.dsh\profiles\desktop',
+  [string]$HiveHome = 'C:\Users\Administrator\.dsh\hivebot',
+  [switch]$DryRun
+)
+$ErrorActionPreference = 'Stop'
+$stateFile = Join-Path $HiveHome 'upgrade-state.json'
+$profilePkg = Join-Path $Profile 'package.json'
+$node = 'C:\Users\Administrator\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe'
+$pnpm = 'C:\Users\Administrator\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\bin\pnpm.mjs'
+
+function Set-Step([string]$step, [string]$result = '') {
+  $state | Add-Member -NotePropertyName step -NotePropertyValue $step -Force
+  if ($result -ne '') { $state | Add-Member -NotePropertyName result -NotePropertyValue $result -Force }
+  $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $stateFile -Encoding UTF8
+}
+
+# 1) 预检
+$text = Get-Content -Raw $profilePkg
+$m = [regex]::Match($text, 'hive-bot\.git#([0-9a-f]{7,40})')
+if (-not $m.Success) { throw 'profile 里找不到 hive-bot 的 git pin' }
+$from = $m.Groups[1].Value
+if ($from -eq $To) { "SKIP 已经是 $To"; exit 0 }
+$free = (Get-PSDrive -Name D -ErrorAction SilentlyContinue).Free
+if ($free -and $free -lt 200MB) { throw "磁盘不足 200MB（剩余 $free）" }
+
+$state = [ordered]@{ from = $from; to = $To; step = 'preflight'; startedAt = (Get-Date).ToString('o'); result = ''; error = '' }
+Set-Step 'preflight'
+
+# 2) 备份
+$backup = Join-Path $HiveHome ("bots.json.bak-upgrade-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+Copy-Item (Join-Path $HiveHome 'bots.json') $backup
+$botsBefore = (Get-Content -Raw $backup | ConvertFrom-Json).bots.Count
+$groupsBefore = (Get-Content -Raw $backup | ConvertFrom-Json).groups.Count
+Set-Step 'backup'
+"BACKUP $backup bots=$botsBefore groups=$groupsBefore"
+
+if ($DryRun) { "DRY_RUN ok from=$from to=$To"; exit 0 }
+
+# 3) 切 pin
+$new = [regex]::Replace($text, 'hive-bot\.git#[0-9a-f]{7,40}', ('hive-bot.git#' + $To))
+Set-Content -LiteralPath $profilePkg -Value $new -Encoding UTF8
+Set-Step 'pin'
+
+# 4) 安装
+& $node $pnpm -C $Profile install --config.confirmModulesPurge=false *> $null
+if ($LASTEXITCODE -ne 0) { throw "pnpm install 失败（$LASTEXITCODE）" }
+Set-Step 'install'
+
+# 5) 自检（端口无关，verify-install 允许不带端口时跳过 HTTP 两项）
+$verify = & $node (Join-Path $Repo 'tools\verify-install.mjs') 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0) { throw "verify-install 失败：$verify" }
+Set-Step 'verify'
+
+# 6) 交给体检脚本（脱离本进程重启并检查；失败自动回滚）
+Set-Step 'restarting'
+$args = "-NoProfile -ExecutionPolicy Bypass -File `"$Repo\tools\upgrade-health.ps1`" -ExpectBots $botsBefore -ExpectGroups $groupsBefore -From $from -To $To -Repo `"$Repo`" -Profile `"$Profile`" -HiveHome `"$HiveHome`""
+$task = 'HiveUpgrade'
+schtasks /Delete /TN $task /F 2>&1 | Out-Null
+$tr = 'cmd /c timeout /t 15 /nobreak >nul & taskkill /IM "DeepSeek Harness.exe" /F & timeout /t 4 /nobreak >nul & start "" "D:\deepseek\DeepSeek Harness.exe" & powershell.exe ' + $args
+schtasks /Create /TN $task /TR $tr /SC ONCE /ST 23:59 /F | Out-Null
+schtasks /Run /TN $task | Out-Null
+"UPGRADE_SCHEDULED from=$from to=$To"
