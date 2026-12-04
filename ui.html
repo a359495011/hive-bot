@@ -296,7 +296,7 @@
       <b>HiveBot</b>
       <div class="acts">
         <button class="act" type="button" title="文件夹">🗂</button>
-        <button class="act" type="button" title="搜索" onclick="(function(){var q=prompt('搜索角色');if(q){location.hash='q='+encodeURIComponent(q)}})()">🔍</button>
+        <button class="act" type="button" title="搜索" onclick="(function(){var q=prompt('搜索角色（留空=清除）');window.__hiveFilter=(q||'').trim();renderCards()})()">🔍</button>
         <button class="act" type="button" id="newTeamBtn" title="新建团队">＋</button>
       </div>
     </div>
@@ -552,11 +552,36 @@
       if (!sections[t]) { sections[t] = []; order.push(t) }
       sections[t].push(b)
     })
+    var filter = (window.__hiveFilter || '').trim().toLowerCase()
+    if (filter !== '') {
+      bots = bots.filter(function (b) {
+        return (b.name || '').toLowerCase().includes(filter) || (b.instructions || '').toLowerCase().includes(filter)
+      })
+    }
+    var collapsed = window.__hiveCollapsed || {}
     order.forEach(function (name) {
       var head = document.createElement('div')
       head.className = 'group-head'
-      head.innerHTML = '▾ <b>' + name + '</b> <span>' + sections[name].length + '</span>'
+      var arrow = document.createElement('span')
+      arrow.textContent = collapsed[name] ? '▸' : '▾'
+      arrow.style.cssText = 'width:12px;display:inline-block;cursor:pointer'
+      arrow.onclick = function (e) {
+        e.stopPropagation()
+        window.__hiveCollapsed = window.__hiveCollapsed || {}
+        window.__hiveCollapsed[name] = !window.__hiveCollapsed[name]
+        renderCards()
+      }
+      head.appendChild(arrow)
+      var label = document.createElement('span')
+      label.innerHTML = '<b>' + name + '</b> <span>' + sections[name].length + '</span>'
+      head.appendChild(label)
+      head.onclick = function () {
+        window.__hiveCollapsed = window.__hiveCollapsed || {}
+        window.__hiveCollapsed[name] = !window.__hiveCollapsed[name]
+        renderCards()
+      }
       elCards.appendChild(head)
+      if (collapsed[name]) return
       sections[name].forEach(function (b) {
         var row = document.createElement('div')
         row.className = 'member-row'
