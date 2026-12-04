@@ -344,7 +344,10 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'layout'],
       apply(ctx) {
-        // 样式注入：CSS 此前只定义未使用，导致面板裸文字。
+        // 【紧急停用】所有界面注入全关：闪屏/无左栏/回不去都是这段代码造成的。
+        // DSH 恢复正常后再逐步放开，且每次只放开一处。
+        return
+        // eslint-disable-next-line no-unreachable
         // 同时把选择器全部限定在 .hy-root 下，避免污染宿主侧栏（对齐 ds-bot 的 scaleCss 做法）。
         const scopeCss = css => css.replace(/([^{}]+)\{/g, (whole, selector) => {
           const sel = selector.trim()
