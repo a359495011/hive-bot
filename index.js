@@ -1658,12 +1658,13 @@ if (scope === 'group' && caller !== undefined && !(group.members ?? []).includes
             required: true,
             items: {
               type: 'object',
-              additionalProperties: false,
+              // 群对象会随版本增加字段（avatar/kind/dmBotId 等），这里不锁死
+              additionalProperties: true,
               properties: {
                 id: { type: 'string', required: true },
                 name: { type: 'string', required: true },
                 members: { type: 'array', required: true, items: { type: 'string' } },
-                createdAt: { type: 'number', required: true },
+                createdAt: { type: 'number' },
               },
             },
           },
