@@ -118,7 +118,7 @@ async function load() {
                 const mark = info.pending > 0
                   ? '<span class="dia" title="有活待处理"></span>'
                   : '<span class="dot" style="background:' + color + '"></span>'
-                return '<div class="mem"><div class="av">' + String(m).slice(0, 2) + '</div>'
+                return '<div class="mem" data-member="' + m + '"><div class="av">' + String(m).slice(0, 2) + '</div>'
                   + '<div class="d"><b>' + m + '</b><i>' + info.text + '</i></div>' + mark + '</div>'
               }).join('') : '')
         }).join('')
@@ -157,9 +157,38 @@ async function openGroup(id, quiet) {
 }
 
 $('list').addEventListener('click', event => {
+  const mem = event.target.closest('[data-member]')
+  if (mem) {
+    openMemberSession(mem.getAttribute('data-member'))
+    return
+  }
   const row = event.target.closest('[data-id]')
   if (!row) return
   openGroup(row.getAttribute('data-id'))
+})
+
+// 点成员 → 通过宿主桥切到那个人的 DSH 会话（拿原生模型/思考等级）
+async function openMemberSession(name) {
+  try {
+    const data = await fetch('/hive/sidebar.json', { headers: { accept: 'application/json' } }).then(r => r.json())
+    for (const team of (data.teams || [])) {
+      const hit = (team.memberList || []).find(m => m.name === name)
+      if (hit?.sessionId) {
+        window.parent.postMessage({ type: 'hive:open-session', sessionId: hit.sessionId }, '*')
+        return
+      }
+    }
+    alert('这个成员还没有会话，可能刚建好还没唤醒过')
+  } catch (e) {
+    alert('读取成员会话失败：' + e.message)
+  }
+}
+
+window.addEventListener('message', event => {
+  const d = event.data
+  if (d?.type === 'hive:open-session-result' && d.ok === false) {
+    alert('切换会话失败：' + (d.error || '未知原因'))
+  }
 })
 $('send').addEventListener('click', async () => {
   const text = $('input').value.trim()
