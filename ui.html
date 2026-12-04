@@ -260,6 +260,16 @@
 
   .card.active { background: #fff6e8; border-left: 3px solid #ff9a2e; }
   .card.active .card-name { color: #b26a00; }
+
+  .group-head { display:flex; align-items:center; gap:6px; padding:10px 8px 4px; font-size:12px; color:#8a8578; cursor:pointer; }
+  .group-head b { color:#6f6b60; font-weight:600; }
+  .member-row { display:flex; align-items:center; gap:10px; padding:6px 10px 6px 16px; border-radius:10px; cursor:pointer; }
+  .member-row:hover { background:#faf7f0; }
+  .member-row .mini { width:34px; height:34px; flex:0 0 auto; border-radius:10px; display:flex; align-items:center; justify-content:center; background:#eef4fa; color:#2f6f9f; font-size:14px; }
+  .member-row .who { flex:1; min-width:0; }
+  .member-row .who b { font-size:13px; font-weight:600; display:block; }
+  .member-row .who span { font-size:11px; color:#8a8578; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .member-row .st { width:7px; height:7px; border-radius:50%; flex:0 0 auto; }
 </style>
 </head>
 <body>
@@ -522,48 +532,41 @@
     if (state.groups.length === 0) {
       var tip = document.createElement('div')
       tip.className = 'empty-aside'
-      tip.innerHTML = '还没有角色。<br>在右下角输入 <b>「建一个文案群」</b>，<br>这里就会长出一张卡。'
+      tip.innerHTML = '还没有团队。<br>说一句 <b>「建一个文案组」</b>，<br>这里就会长出来。'
       elCards.appendChild(tip)
       return
     }
+    var bots = window.__hiveBots || {}
     state.groups.forEach(function (g) {
-      var card = document.createElement('div')
-      card.className = 'card' + (state.current === g.id ? ' active' : '')
-      card.tabIndex = 0
-      card.onclick = function () { select(g.id) }
-      card.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(g.id) } }
-
-      var av = makeAvatar(g)
-      av.title = '点击修改头像'
-      av.style.cursor = 'pointer'
-      av.onclick = function (e) { e.stopPropagation(); openEditor(g.id) }
-      card.appendChild(av)
-
-      var main = document.createElement('div')
-      main.className = 'card-main'
-      var nm = document.createElement('div')
-      nm.className = 'card-name'; nm.textContent = g.name
-      nm.onclick = function (e) { e.stopPropagation(); openEditor(g.id) }
-      var tg = document.createElement('div')
-      tg.className = 'card-tag'
       var members = Array.isArray(g.members) ? g.members : []
-      tg.textContent = (g.statusLabel || '空闲') + ' · ' + members.length + ' 人' + (g.pending ? ' · 待投 ' + g.pending : '')
-      main.appendChild(nm); main.appendChild(tg)
-      card.appendChild(main)
-
-      var dot = document.createElement('span')
-      dot.className = 'dot-state'
-      var st = g.status || 'idle'
-      dot.style.background = st === 'stuck' ? '#e08a1e' : st === 'running' ? '#3aa675' : '#c9c4b6'
-      dot.title = g.statusLabel || ''
-      card.appendChild(dot)
-
-      var edit = document.createElement('button')
-      edit.className = 'edit-btn'; edit.type = 'button'; edit.textContent = '✎'; edit.title = '编辑角色'
-      edit.onclick = function (e) { e.stopPropagation(); openEditor(g.id) }
-      card.appendChild(edit)
-
-      elCards.appendChild(card)
+      // 分组头：组名 + 人数，点击进群聊
+      var head = document.createElement('div')
+      head.className = 'group-head'
+      head.innerHTML = '▾ <b>' + g.name + '</b> <span>' + members.length + '</span>'
+      head.onclick = function () { select(g.id) }
+      elCards.appendChild(head)
+      // 成员行：头像 / 名字 / 职责 / 状态点
+      members.forEach(function (name) {
+        var b = bots[name] || { name: name, instructions: '' }
+        var row = document.createElement('div')
+        row.className = 'member-row'
+        row.onclick = function () { select(g.id) }
+        var mini = document.createElement('div')
+        mini.className = 'mini'
+        mini.textContent = (b.avatar || name || '?').slice(0, 2)
+        var who = document.createElement('div')
+        who.className = 'who'
+        var nm = document.createElement('b'); nm.textContent = name
+        var duty = document.createElement('span')
+        duty.textContent = String(b.instructions || g.tagline || '协作').replace(/\s+/g, ' ').slice(0, 18)
+        who.appendChild(nm); who.appendChild(duty)
+        var st = document.createElement('span')
+        st.className = 'st'
+        var status = b.status || 'idle'
+        st.style.background = status === 'running' ? '#3aa675' : status === 'cold' ? '#c9c4b6' : '#a9c7e2'
+        row.appendChild(mini); row.appendChild(who); row.appendChild(st)
+        elCards.appendChild(row)
+      })
     })
   }
 
@@ -721,6 +724,16 @@
     loadLog()
   }
 
+  async function loadBots() {
+    try {
+      var r = await fetch('/hive/status', { headers: { accept: 'application/json' } })
+      var d = await r.json()
+      var map = {}
+      ;(d.bots || []).forEach(function (b) { map[b.name] = b })
+      window.__hiveBots = map
+    } catch (e) { /* 忽略 */ }
+  }
+
   function loadGroups() {
     return api('/hive/groups').then(function (json) {
       state.groups = json.groups || []
@@ -833,7 +846,7 @@
     }).then(function (json) {
       state.groups = state.groups.map(function (g) { return g.id === id ? json.group : g })
       closeEditor()
-      renderCards(); renderHead()
+      loadBots().then(renderCards); renderHead()
       toast('已保存')
     }).catch(function (err) { showErr(err.message); toast(err.message) })
       .then(function () { $('saveEdit').disabled = false })
