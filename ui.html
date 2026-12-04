@@ -280,13 +280,27 @@
   .member-row { padding:5px 10px 5px 14px; }
   .member-row .mini { width:38px; height:38px; font-size:14px; }
   .member-row .diamond { width:7px; height:7px; background:#ff7a3d; transform:rotate(45deg); flex:0 0 auto; margin-left:4px; }
+  .topline { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .topline b { font-size:16px; }
+  .acts { display:flex; gap:8px; }
+  .act { width:30px; height:30px; border-radius:50%; background:#fff; border:1px solid #e2ded2; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:13px; color:#5f5c54; }
+  .foot-acts { position:fixed; right:14px; bottom:16px; display:flex; gap:10px; z-index:99998; }
+  .foot-acts button { width:34px; height:34px; border-radius:50%; background:#fff; border:1px solid #e2ded2; font-size:15px; cursor:pointer; color:#6f6b60; }
 </style>
 </head>
 <body>
 
 <header class="topbar">
   <div class="brand">
-    <div><b>HiveBot</b><small>你的团队 · 数据不出本机</small></div>
+    <div class="topline">
+      <b>HiveBot</b>
+      <div class="acts">
+        <button class="act" type="button" title="文件夹">🗂</button>
+        <button class="act" type="button" title="搜索" onclick="(function(){var q=prompt('搜索角色');if(q){location.hash='q='+encodeURIComponent(q)}})()">🔍</button>
+        <button class="act" type="button" id="newTeamBtn" title="新建团队">＋</button>
+      </div>
+    </div>
+    <small>你的团队 · 数据不出本机</small>
   </div>
   <div class="top-right">
     <span class="pill"><i class="dot" id="health"></i><span id="meta">连接中…</span></span>
@@ -299,7 +313,6 @@
       <div class="chief">
         <img src="/hive/assets/avatar-whale-final.png" alt="HiveBot">
         <div class="meta"><b>HiveBot</b><span>总协调主管</span></div>
-        <button id="newTeamBtn" title="新建团队">＋</button>
       </div>
       <span id="count" style="display:none">0</span>
     </div>
@@ -378,6 +391,7 @@
 </div>
 
 
+<div class="foot-acts"><button type="button" title="设置">⚙</button><button type="button" title="关于">ⓘ</button></div>
 <button id="backDsh" type="button" onclick="(function(){try{if(window.parent&&window.parent!==window){var w=window.parent.document.getElementById('hive-wb');if(w){w.style.display='none';return}}location.href='/'}catch(e){location.href='/'}})()" style="position:fixed;left:12px;bottom:18px;z-index:99999;border:1px solid #e6e1d6;background:#fff;border-radius:10px;padding:6px 12px;font-size:12px;cursor:pointer">← DSH</button>
 <div class="toast" id="toast"></div>
 
