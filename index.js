@@ -1066,10 +1066,15 @@ export function apply(ctx, config = {}) {
   }))
 
   /** 记忆作用域解析：Bot 调用默认写自己；人（无 agent）默认写团队。 */
-  const memoryScopeFor = (exec, requested) => {
+  const memoryScopeFor = (exec, requested, groupName) => {
     const caller = exec?.agent === undefined ? undefined : bots.findBySession(exec.agent.id)
+    if (requested === 'group') {
+      const group = groupName === undefined ? undefined : groups.find(groupName)
+      if (group === undefined) throw new Error('没有这个群：' + String(groupName ?? '(未指定)'))
+      return { caller, scope: 'group', botId: group.id, group }
+    }
     const scope = requested === 'team' ? 'team' : requested === 'own' ? 'own' : (caller === undefined ? 'team' : 'own')
-    return { caller, scope, botId: caller?.id }
+    return { caller, scope, botId: caller?.id, group: undefined }
   }
   const canWriteTeamMemory = caller => caller === undefined || ['合衍主脑', '工蜂'].includes(caller.name)
 
@@ -1079,6 +1084,7 @@ export function apply(ctx, config = {}) {
     parameters: {
       text: { type: 'string', description: '要记住的一条事，不超过 300 字。' },
       scope: { type: 'string', description: 'own（默认，Bot 自己）或 team（团队共享）。' },
+      group: { type: 'string', description: '群名（scope=group 时必填）。' },
       source: { type: 'string', description: '来源，如「群 文案组 · 2026-12-03」。' },
     },
     output: {
@@ -1093,7 +1099,8 @@ export function apply(ctx, config = {}) {
       render: textRender,
     },
     async execute(args, exec) {
-      const { caller, scope, botId } = memoryScopeFor(exec, args?.scope)
+      const { caller, scope, botId, group } = memoryScopeFor(exec, args?.scope, args?.group)
+if (scope === 'group' && caller !== undefined && !(group.members ?? []).includes(caller.id)) throw new Error('只有群成员能读写本群记忆')
       if (scope === 'team' && !canWriteTeamMemory(caller)) throw new Error('团队记忆只有主脑、工蜂或主人能写')
       if (scope === 'own' && botId === undefined) throw new Error('自己作用域需要在 Bot 会话里调用')
       const result = memory.add({
@@ -1109,6 +1116,7 @@ export function apply(ctx, config = {}) {
     description: `整理长期记忆：合并重复、超限下沉。只合并不删除，退役条目进 retired.jsonl；标了 [pin] 的条目永不淘汰。默认整理当前 Bot；scope=team 整理团队共享（只有主脑/工蜂/人能整理）。`,
     parameters: {
       scope: { type: 'string', description: 'own（默认，Bot 自己）或 team（团队共享）。' },
+      group: { type: 'string', description: '群名（scope=group 时必填）。' },
       maxEntries: { type: 'number', description: '单个作用域最多保留几条，默认 60。' },
     },
     output: {
@@ -1123,7 +1131,8 @@ export function apply(ctx, config = {}) {
       render: textRender,
     },
     async execute(args, exec) {
-      const { caller, scope, botId } = memoryScopeFor(exec, args?.scope)
+      const { caller, scope, botId, group } = memoryScopeFor(exec, args?.scope, args?.group)
+if (scope === 'group' && caller !== undefined && !(group.members ?? []).includes(caller.id)) throw new Error('只有群成员能读写本群记忆')
       if (scope === 'team' && !canWriteTeamMemory(caller)) throw new Error('团队记忆只有主脑、工蜂或主人能整理')
       if (scope === 'own' && botId === undefined) throw new Error('自己作用域需要在 Bot 会话里调用')
       const result = memory.tidy(scope, botId, { maxEntries: args?.maxEntries })
@@ -1137,6 +1146,7 @@ export function apply(ctx, config = {}) {
     parameters: {
       query: { type: 'string', description: '关键词；留空则列出最近的条目。' },
       scope: { type: 'string', description: 'own（默认）或 team。' },
+      group: { type: 'string', description: '群名（scope=group 时必填）。' },
       limit: { type: 'number', description: '最多几条，默认 20，上限 50。' },
     },
     output: {
@@ -1161,7 +1171,8 @@ export function apply(ctx, config = {}) {
       render: textRender,
     },
     async execute(args, exec) {
-      const { caller, scope, botId } = memoryScopeFor(exec, args?.scope)
+      const { caller, scope, botId, group } = memoryScopeFor(exec, args?.scope, args?.group)
+if (scope === 'group' && caller !== undefined && !(group.members ?? []).includes(caller.id)) throw new Error('只有群成员能读写本群记忆')
       if (scope === 'own' && botId === undefined) throw new Error('自己作用域需要在 Bot 会话里调用；查团队请传 scope=team')
       const entries = memory.search({ scope, botId, query: args?.query ?? '', limit: args?.limit ?? 20 })
       return { ok: true, scope, entries: entries.map(item => ({ id: item.id, text: item.text, added: item.added, by: item.by })) }
@@ -1174,6 +1185,7 @@ export function apply(ctx, config = {}) {
     parameters: {
       id: { type: 'string', description: '记忆 id，形如 m-a1b2c3。' },
       scope: { type: 'string', description: 'own（默认）或 team。' },
+      group: { type: 'string', description: '群名（scope=group 时必填）。' },
     },
     output: {
       schema: {
@@ -1186,7 +1198,8 @@ export function apply(ctx, config = {}) {
       render: textRender,
     },
     async execute(args, exec) {
-      const { caller, scope, botId } = memoryScopeFor(exec, args?.scope)
+      const { caller, scope, botId, group } = memoryScopeFor(exec, args?.scope, args?.group)
+if (scope === 'group' && caller !== undefined && !(group.members ?? []).includes(caller.id)) throw new Error('只有群成员能读写本群记忆')
       if (scope === 'team' && !canWriteTeamMemory(caller)) throw new Error('团队记忆只有主脑、工蜂或主人能删')
       if (scope === 'own' && botId === undefined) throw new Error('自己作用域需要在 Bot 会话里调用')
       memory.remove({ scope, botId, id: String(args?.id ?? ''), by: caller?.name ?? '主人' })
