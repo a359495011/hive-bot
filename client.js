@@ -429,11 +429,11 @@ window.__ModuleLoader__.load({
         // 头像上方固定入口：DSH 不开放菜单槽位，只能 DOM 注入
         const injectSwitch = () => {
           if (document.getElementById('hive-switch-btn')) return
-          const btn = document.createElement('button')
+          const btn = document.createElement('div')
           btn.id = 'hive-switch-btn'
-          btn.type = 'button'
           btn.innerHTML = '<span style="font-size:15px">🐳</span><span>合衍 Bot 工作台</span>'
-          btn.style.cssText = 'position:fixed;left:12px;bottom:78px;z-index:9998;display:flex;align-items:center;gap:8px;width:212px;padding:9px 12px;border:1px solid #e6e1d6;background:#fff;border-radius:12px;cursor:pointer;font-size:13px;color:#2b2a26;box-shadow:0 4px 14px rgba(0,0,0,.06);text-align:left'
+          btn.setAttribute('role', 'button')
+          btn.style.cssText = 'position:fixed;left:12px;bottom:78px;z-index:9998;clip-path:none;-webkit-clip-path:none;display:flex;align-items:center;gap:8px;width:212px;padding:9px 12px;border:1px solid #e6e1d6;background:#fff;border-radius:12px;cursor:pointer;font-size:13px;color:#2b2a26;box-shadow:0 4px 14px rgba(0,0,0,.06);text-align:left'
           btn.onmouseenter = () => { btn.style.background = '#f7f5ef' }
           btn.onmouseleave = () => { btn.style.background = '#fff' }
           btn.onclick = () => { window.location.href = '/hive/ui' }
