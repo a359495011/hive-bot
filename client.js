@@ -258,7 +258,7 @@ window.__ModuleLoader__.load({
               className: 'hq-group',
               title: '点击在工作台打开',
               style: { cursor: 'pointer' },
-              onClick: () => { window.open('/hive/ui#g=' + group.id, '_blank') },
+              onClick: () => { window.__openHiveWorkbench && window.__openHiveWorkbench(group.id) },
             }, [
               h('span', { key: 'n' }, group.name),
               h('span', { key: 'm' }, `${group.members} 人`),
@@ -353,6 +353,32 @@ window.__ModuleLoader__.load({
         styleTag.textContent = scopeCss(CSS)
         document.head.appendChild(styleTag)
         if (typeof ctx.effect === 'function') ctx.effect(() => () => styleTag.remove())
+        // 面板内嵌工作台：点群直接在看板里打开，不跳窗口。
+        window.__openHiveWorkbench = window.__openHiveWorkbench || function (groupId) {
+          let host = document.getElementById('hive-wb')
+          if (!host) {
+            host = document.createElement('div')
+            host.id = 'hive-wb'
+            host.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column'
+            const bar = document.createElement('div')
+            bar.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:8px 14px;border-bottom:1px solid #eee;font-size:13px'
+            bar.innerHTML = '<b>工作台</b>'
+            const close = document.createElement('button')
+            close.textContent = '关闭'
+            close.style.cssText = 'border:1px solid #ddd;background:#fff;border-radius:8px;padding:4px 10px;cursor:pointer'
+            close.onclick = () => { host.style.display = 'none' }
+            bar.appendChild(close)
+            const frame = document.createElement('iframe')
+            frame.id = 'hive-wb-frame'
+            frame.style.cssText = 'flex:1;width:100%;border:0'
+            host.appendChild(bar)
+            host.appendChild(frame)
+            document.body.appendChild(host)
+          }
+          const frame = document.getElementById('hive-wb-frame')
+          frame.src = '/hive/ui' + (groupId ? '#g=' + groupId : '')
+          host.style.display = 'flex'
+        }
         ctx.slots.inject('main', () => ctx.slots.register({
           name: 'main',
           key: 'hive',
