@@ -365,21 +365,14 @@ window.__ModuleLoader__.load({
               return
             }
             const w = ctx.uiWorkspace
-            // 不同宿主版本方法名不同：openSession / selection.set / selection.update 依次尝试
-            const attempts = [
-              () => w?.openSession?.(sessionId),
-              () => w?.selection?.set?.({ sessionId }),
-              () => w?.selection?.update?.({ sessionId }),
-            ]
-            for (const call of attempts) {
-              try {
-                const result = call()
-                if (result !== undefined) return
-              } catch (error) {
-                console.warn('[hive] 切会话尝试失败：' + String(error?.message ?? error))
-              }
+            // 实测：selection.set({sessionId}) 生效；传字符串会把选中清空（静默失效），禁止使用
+            try {
+              w?.selection?.set?.({ sessionId })
+              const after = String(w?.selection?.getSnapshot?.()?.sessionId ?? '')
+              if (after !== sessionId) console.warn('[hive] 切会话未生效：期望 ' + sessionId + '，实际 ' + after)
+            } catch (error) {
+              console.warn('[hive] 切会话失败：' + String(error?.message ?? error))
             }
-            console.warn('[hive] 找不到可用的切会话接口（openSession/selection.set 均不可用）')
           }
           const recent = teams.slice(0, 3)
           return h('div', { style: { padding: '8px 6px', fontSize: 13, height: '100%', overflow: 'auto' } },
@@ -429,23 +422,17 @@ window.__ModuleLoader__.load({
           try {
             const w = ctx.uiWorkspace
             const sel = w?.selection
-            const cur = (() => { try { return String(sel?.getSnapshot?.()?.sessionId ?? '') } catch { return '' } })()
-            const trials = {}
-            // A: set({sessionId}) 切到自己（安全）
+            // 恢复：如果自测把选中清空了，这里补回主会话
+            let restored = ''
             try {
-              if (cur !== '' && typeof sel?.set === 'function') {
-                sel.set({ sessionId: cur })
-                trials.setObject = String(sel.getSnapshot?.()?.sessionId ?? '')
+              const cur = String(sel?.getSnapshot?.()?.sessionId ?? '')
+              const main = String(w?.mainReference?.sessionId ?? '')
+              if (cur === '' && main !== '') {
+                sel.set({ sessionId: main })
+                restored = String(sel?.getSnapshot?.()?.sessionId ?? '')
               }
-            } catch (e) { trials.setObject = 'ERR:' + String(e?.message ?? e) }
-            // B: set(string)
-            try {
-              if (cur !== '' && typeof sel?.set === 'function') {
-                sel.set(cur)
-                trials.setString = String(sel.getSnapshot?.()?.sessionId ?? '')
-              }
-            } catch (e) { trials.setString = 'ERR:' + String(e?.message ?? e) }
-            const payload = encodeURIComponent(JSON.stringify({ probe: 'select-test', cur, trials }))
+            } catch { /* 恢复失败不影响功能 */ }
+            const payload = encodeURIComponent(JSON.stringify({ probe: 'restore', restored }))
             fetch('/hive/debug/dom?payload=' + payload, { headers: { accept: 'application/json' } }).catch(() => {})
           } catch (e) { /* 探针失败不影响功能 */ }
         }
