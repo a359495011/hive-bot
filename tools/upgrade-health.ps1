@@ -6,7 +6,8 @@ param(
   [string]$To,
   [string]$Repo,
   [string]$Profile,
-  [string]$HiveHome
+  [string]$HiveHome,
+  [switch]$CheckOnly
 )
 $ErrorActionPreference = 'Continue'
 $stateFile = Join-Path $HiveHome 'upgrade-state.json'
@@ -24,9 +25,10 @@ $status = $null
 $port = $null
 while ((Get-Date) -lt $deadline) {
   Start-Sleep -Seconds 3
-  $p = Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue | Sort-Object StartTime -Descending | Select-Object -First 1
-  if (-not $p) { continue }
-  $ports = Get-NetTCPConnection -State Listen -OwningProcess $p.Id -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort -Unique
+  # 不依赖进程归属：扫本机监听端口，逐个探 /hive/status
+  $ports = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
+    Where-Object { $_.LocalAddress -in @('127.0.0.1', '0.0.0.0', '::', '::1') } |
+    Select-Object -ExpandProperty LocalPort -Unique)
   foreach ($candidate in $ports) {
     try {
       $s = Invoke-RestMethod "http://127.0.0.1:$candidate/hive/status" -TimeoutSec 2
@@ -48,6 +50,11 @@ try {
 if ($ok -and $bots -eq $ExpectBots -and $groups -eq $ExpectGroups) {
   Write-State 'done' 'ok'
   "HEALTH_OK port=$port bots=$bots groups=$groups"
+  exit 0
+}
+
+if ($CheckOnly) {
+  "CHECK_ONLY reachable=$($ok) port=$($port) bots=$bots/$ExpectBots groups=$groups/$ExpectGroups"
   exit 0
 }
 
