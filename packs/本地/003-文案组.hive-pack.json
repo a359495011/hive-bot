@@ -2,7 +2,7 @@
   "pack": {
     "version": 1,
     "min_hivebot_version": "0.3.0",
-    "created_at": "2026-12-04T12:48:08.775Z",
+    "created_at": "2026-12-04T12:58:16.989Z",
     "name": "文案组",
     "category": "copywriting",
     "license": "CC-BY-4.0",
@@ -136,5 +136,30 @@
     }
   ],
   "knowledge": [],
-  "parameters": []
+  "parameters": [
+    {
+      "name": "目标人群",
+      "required": true,
+      "value": "",
+      "note": "装机人填写：属于业务，不预置"
+    },
+    {
+      "name": "品牌调性",
+      "required": true,
+      "value": "",
+      "note": "装机人填写：属于业务，不预置"
+    },
+    {
+      "name": "禁用词",
+      "required": true,
+      "value": "",
+      "note": "装机人填写：属于业务，不预置"
+    },
+    {
+      "name": "发布平台与账号",
+      "required": true,
+      "value": "",
+      "note": "装机人填写：属于业务，不预置"
+    }
+  ]
 }

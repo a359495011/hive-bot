@@ -2,6 +2,12 @@
 id: shop-service
 title: 客服组
 scene: 电商售后
+params:
+  - 店铺信息
+  - 产品清单与价格库存
+  - 发货时效
+  - 售后政策
+  - 转人工规则
 skeleton:
   lead:
     name: 客服主管

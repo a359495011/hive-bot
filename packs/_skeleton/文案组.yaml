@@ -2,6 +2,11 @@
 id: copywriting
 title: 文案组
 scene: 内容生产
+params:
+  - 目标人群
+  - 品牌调性
+  - 禁用词
+  - 发布平台与账号
 skeleton:
   lead:
     name: 内容主管

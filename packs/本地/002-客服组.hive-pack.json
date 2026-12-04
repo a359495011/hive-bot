@@ -2,7 +2,7 @@
   "pack": {
     "version": 1,
     "min_hivebot_version": "0.3.0",
-    "created_at": "2026-12-04T12:48:08.774Z",
+    "created_at": "2026-12-04T12:58:16.988Z",
     "name": "客服组",
     "category": "shop-service",
     "license": "CC-BY-4.0",
@@ -152,5 +152,36 @@
     }
   ],
   "knowledge": [],
-  "parameters": []
+  "parameters": [
+    {
+      "name": "店铺信息",
+      "required": true,
+      "value": "",
+      "note": "装机人填写：属于业务，不预置"
+    },
+    {
+      "name": "产品清单与价格库存",
+      "required": true,
+      "value": "",
+      "note": "装机人填写：属于业务，不预置"
+    },
+    {
+      "name": "发货时效",
+      "required": true,
+      "value": "",
+      "note": "装机人填写：属于业务，不预置"
+    },
+    {
+      "name": "售后政策",
+      "required": true,
+      "value": "",
+      "note": "装机人填写：属于业务，不预置"
+    },
+    {
+      "name": "转人工规则",
+      "required": true,
+      "value": "",
+      "note": "装机人填写：属于业务，不预置"
+    }
+  ]
 }

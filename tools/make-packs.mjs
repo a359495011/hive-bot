@@ -26,6 +26,13 @@ for (const file of files) {
     allowedTools: usableTools(),
   }))
   const packName = `${String(seq).padStart(3, '0')}-${title}`
+  // 业务空位：骨架声明（doc.params）优先，其次从指令里的 {{占位}} 自动提取
+  const placeholders = new Set(Array.isArray(doc.params) ? doc.params.map(item => String(item).trim()).filter(Boolean) : [])
+  for (const bot of bots) {
+    for (const match of String(bot.instructions).matchAll(/\{\{\s*([^}]+?)\s*\}\}/g)) {
+      placeholders.add(match[1].trim())
+    }
+  }
   const packDoc = {
     pack: {
       version: 1,
@@ -55,7 +62,7 @@ for (const file of files) {
       ].join('\n'),
     }],
     knowledge: [],
-    parameters: [],
+    parameters: [...placeholders].map(name => ({ name, required: true, value: '', note: '装机人填写：属于业务，不预置' })),
   }
   const body = JSON.stringify(packDoc, null, 2)
   const target = join(outDir, `${packName}.hive-pack.json`)
