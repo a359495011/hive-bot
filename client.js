@@ -490,6 +490,17 @@ window.__ModuleLoader__.load({
         }
         setTimeout(probeDom, 3000)
 
+        // 首次安装后自动进入 HiveBot 桌面（鱼鱼那种体验）；之后靠左下 🐳 手动进
+        const welcomeOnce = () => {
+          try {
+            const key = 'hiveWelcomedV1'
+            if (localStorage.getItem(key) === '1') return
+            localStorage.setItem(key, '1')
+            setTimeout(() => { try { window.__openHiveWorkbench?.() } catch { /* 打不开就算了 */ } }, 1200)
+          } catch { /* 存储不可用就算了 */ }
+        }
+        welcomeOnce()
+
         // 左栏注入：把鱼鱼那种「团队列表」放进来（先做骨架，点团队切到面板）
         const paintSidebarTeams = async () => {
           try {
