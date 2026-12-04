@@ -34,6 +34,7 @@ import { createOrganization } from './src/host/org.js'
 import { parseYaml } from './src/host/workflow-yaml.js'
 import { createToolGate } from './src/host/tool-gate.js'
 import { ErrorCode } from './src/host/errors.js'
+import { redactLogger } from './src/host/log-redact.js'
 
 /** 包版本，出现在自检与日志里。 */
 const VERSION = '0.3.0'
@@ -66,7 +67,7 @@ export function apply(ctx, config = {}) {
   const brand = config.brandName ?? 'Hive'
   if (config.enabled === false) return
 
-  const log = ctx.logger('hive-bot')
+  const log = redactLogger(ctx.logger('hive-bot'))
   const dshHome = process.env.DSH_HOME ?? join(homedir(), '.dsh')
   const pluginRoot = dirname(fileURLToPath(import.meta.url))
   const configuredDataDir = String(process.env.HIVE_DATA_DIR ?? config.dataDir ?? '').trim()
