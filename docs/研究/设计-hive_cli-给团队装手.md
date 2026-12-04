@@ -1,8 +1,16 @@
 # 设计：hive_cli —— 给团队装“手”
 
-> 状态：**设计稿（未实现）**
+> 状态：**已实现 · 三闸实测通过（2026-12-05 00:50）**
 > 结论先行：我们的编制包里 23 个岗位，`allowedTools` 只有 5 个（call/group_post/send/memory_search/memory_add）。
 > **全是说话和记事，没有一个是干活。** 接任何外部能力（抖音 CLI 等）之前，必须先补这一层。
+
+## 实测记录（2026-12-05 00:50）
+
+| 用例 | 结果 |
+|---|---|
+| `douyin.video.list`（合法 + 带 reason） | ✅ `ok=true`，抖音返回 `err_no=0 success` |
+| `douyin.video.publish`（未注册动作） | ✅ 被拒：「动作不在白名单（只允许只读）」 |
+| 不带 reason | ✅ 被拒：「reason 必填」 |
 
 ## 一、一个工具，三道闸
 
