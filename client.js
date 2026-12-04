@@ -428,15 +428,24 @@ window.__ModuleLoader__.load({
         const probeUiWorkspace = () => {
           try {
             const w = ctx.uiWorkspace
-            const keysOf = o => (o ? Object.keys(o).map(k => [k, typeof o[k]]) : [])
-            const payload = encodeURIComponent(JSON.stringify({
-              probe: 'sessions',
-              sessions: keysOf(w?.sessions),
-              manager: keysOf(w?.sessions?.manager),
-              selection: keysOf(w?.selection),
-              mainRefSessionId: String(w?.mainReference?.sessionId ?? ''),
-              mainRefRecord: keysOf(w?.mainReference?.record),
-            }))
+            const sel = w?.selection
+            const cur = (() => { try { return String(sel?.getSnapshot?.()?.sessionId ?? '') } catch { return '' } })()
+            const trials = {}
+            // A: set({sessionId}) 切到自己（安全）
+            try {
+              if (cur !== '' && typeof sel?.set === 'function') {
+                sel.set({ sessionId: cur })
+                trials.setObject = String(sel.getSnapshot?.()?.sessionId ?? '')
+              }
+            } catch (e) { trials.setObject = 'ERR:' + String(e?.message ?? e) }
+            // B: set(string)
+            try {
+              if (cur !== '' && typeof sel?.set === 'function') {
+                sel.set(cur)
+                trials.setString = String(sel.getSnapshot?.()?.sessionId ?? '')
+              }
+            } catch (e) { trials.setString = 'ERR:' + String(e?.message ?? e) }
+            const payload = encodeURIComponent(JSON.stringify({ probe: 'select-test', cur, trials }))
             fetch('/hive/debug/dom?payload=' + payload, { headers: { accept: 'application/json' } }).catch(() => {})
           } catch (e) { /* 探针失败不影响功能 */ }
         }
