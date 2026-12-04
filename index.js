@@ -958,7 +958,10 @@ export function apply(ctx, config = {}) {
                     name: group.name,
                     count: members.length,
                     members,
-                    memberList: members.map(name => ({ name, sessionId: (bots.find(name)?.sessionId ?? '') })),
+                    memberList: members.map(name => {
+                      const bot = bots.find(name)
+                      return { name, sessionId: bot?.sessionId ?? '', status: bot?.status ?? 'idle' }
+                    }),
                     sessionId: lead?.sessionId ?? '',
                     last,
                   }

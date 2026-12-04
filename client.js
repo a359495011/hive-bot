@@ -388,6 +388,10 @@ window.__ModuleLoader__.load({
           }
           const recent = teams.slice(0, 3)
           return h('div', { style: { padding: '8px 6px', fontSize: 13, height: '100%', overflow: 'auto' } },
+            h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '10px 0 12px' } },
+              h('img', { src: '/hive/assets/avatar-whale-final.png', style: { width: 52, height: 52, borderRadius: 14, objectFit: 'cover' } }),
+              h('div', { style: { fontWeight: 700, letterSpacing: 0.5 } }, 'HIVEBOT'),
+              h('div', { style: { fontSize: 11, background: '#e9e5d9', color: '#6f6b60', borderRadius: 999, padding: '2px 10px' } }, '总协调主管')),
             teams.length === 0 ? h('div', { style: { opacity: 0.6, padding: '8px' } }, '还没有团队') : null,
             h('div', { style: { fontSize: 11, opacity: 0.55, margin: '4px 8px 4px' } }, '最近'),
             ...recent.map(team => h('div', {
@@ -424,7 +428,11 @@ window.__ModuleLoader__.load({
                     onClick: () => open(sid),
                   },
                     h('span', { style: { width: 24, height: 24, borderRadius: 8, background: '#eef4fa', color: '#2f6f9f', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12 } }, String(name).slice(0, 2)),
-                    h('span', { style: { flex: 1 } }, name))
+                    h('span', { style: { flex: 1 } }, name),
+                    h('span', {
+                      title: String(sid ? '在线' : '无会话'),
+                      style: { width: 7, height: 7, borderRadius: '50%', background: '#3aa675', opacity: 0.85 },
+                    }))
                 })) : null)
             }))
         }
