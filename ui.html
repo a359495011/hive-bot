@@ -258,6 +258,8 @@
   .card-tag { font-size: 12px; color: #8a8578; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .card .dot-state { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
 
+  .card.active { background: #fff6e8; border-left: 3px solid #ff9a2e; }
+  .card.active .card-name { color: #b26a00; }
 </style>
 </head>
 <body>
@@ -274,7 +276,7 @@
 
 <main>
   <aside>
-    <div class="aside-head"><b>角色</b><span id="count">0</span></div>
+    <div class="aside-head"><b>团队</b><span id="count">0</span><button id="newTeamBtn" type="button" title="新建团队" style="margin-left:auto;border:1px solid #e6e1d6;background:#fff;border-radius:8px;padding:2px 8px;font-size:12px;cursor:pointer">+ 新建</button></div>
     <div class="cards" id="cards"></div>
   </aside>
 
@@ -702,8 +704,15 @@
     if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)))
   }
 
+  function updateHint() {
+    var box = document.getElementById('input')
+    if (!box) return
+    var g = (typeof currentGroup === 'function') ? currentGroup() : null
+    box.placeholder = g ? ('给「' + g.name + '」下指令') : '说个业务，我给你建组'
+  }
   function select(id) {
     closeHall()
+    setTimeout(updateHint, 0)
     state.current = id
     try { localStorage.setItem('hive.current', id) } catch (e) {}
     renderCards(); renderHead(); renderLog()
@@ -991,6 +1000,14 @@
     setTimeout(reparent, 300)
     setTimeout(reparent, 1500)
   })()
+  document.addEventListener('click', function (e) {
+    if (e.target && e.target.id === 'newTeamBtn') {
+      state.current = null
+      if (typeof render === 'function') render()
+      var box = document.getElementById('input')
+      if (box) { box.focus(); updateHint() }
+    }
+  })
 </script>
 </body>
 </html>
