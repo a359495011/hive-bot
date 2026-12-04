@@ -430,7 +430,7 @@ window.__ModuleLoader__.load({
         }
 
         // 探针：确认 ctx.uiWorkspace 是否存在、有哪些方法（用于诊断 openSession）
-        const probeUiWorkspace = () => {
+        const probeUiWorkspace = async () => {
           try {
             // 自测：切到某成员会话 → 校验 → 切回主会话（净效果为零）
             const w = ctx.uiWorkspace
