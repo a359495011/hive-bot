@@ -38,6 +38,8 @@
     "index.js",
     "client.js",
     "ui.html",
+    "home.html",
+    "workbench.html",
     "assets",
     "src",
     "skills",
