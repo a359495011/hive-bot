@@ -209,7 +209,7 @@ window.__ModuleLoader__.load({
         key: 'hive-frame',
         src: '/hive/ui',
         title: 'HiveBot',
-        style: { width: '100%', height: '100%', minHeight: '620px', border: '0', display: 'block' },
+        style: { width: '100%', height: '100%', minHeight: 0, border: '0', display: 'block' },
       })
     }
 
@@ -417,29 +417,136 @@ window.__ModuleLoader__.load({
             }, '打开'))))
         } catch { /* 宿主没有这个槽位就算了 */ }
 
-        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-          name: 'sidebar.panellist',
-          id: 'hive',
-          order: 20,
-          label: () => '工作台',
-        }, () => h(HiveIcon, {})))
+        // 视图切换（HiveBot ⇄ DSH 原生界面）
+        // 之前这里无条件 selectPanel('hive') 并把 [class*=sidebarCol] 的所有子节点 display:none，
+        // 所以每次启动都只剩 HiveBot，且没有任何入口回到 DSH。现在默认回 DSH，左下角可来回切。
+        const MODE_KEY = 'hiveViewMode'
+        const HOST_HIDDEN = 'data-hive-hidden'
+        let viewMode = 'dsh'
+        let footerToggle = false
+        try { viewMode = localStorage.getItem(MODE_KEY) === 'hive' ? 'hive' : 'dsh' } catch { /* 存储不可用 */ }
 
-        // 头像上方固定入口：DSH 不开放菜单槽位，只能 DOM 注入
+        const sidebarCol = () => document.querySelector('[class*="sidebarCol"]')
+
+        const hideHostSidebar = col => {
+          for (const node of [...col.children]) {
+            if (node.id === 'hive-side-teams' || node.getAttribute(HOST_HIDDEN) === '1') continue
+            node.setAttribute(HOST_HIDDEN, '1')
+            node.setAttribute('data-hive-display', node.style.display || '')
+            node.style.display = 'none'
+          }
+        }
+        const restoreHostSidebar = col => {
+          for (const node of [...col.querySelectorAll('[' + HOST_HIDDEN + '="1"]')]) {
+            node.style.display = node.getAttribute('data-hive-display') || ''
+            node.removeAttribute(HOST_HIDDEN)
+            node.removeAttribute('data-hive-display')
+          }
+        }
+
+        const paintTeams = teams => {
+          let box = document.getElementById('hive-side-teams')
+          if (!box) {
+            box = document.createElement('div')
+            box.id = 'hive-side-teams'
+            box.style.cssText = 'padding:10px 8px;font-size:13px;height:100%;overflow:auto'
+            box.addEventListener('click', event => {
+              if (event.target.closest('[data-exit]')) { void applyViewMode('dsh'); return }
+              const row = event.target.closest('[data-team]')
+              if (!row) return
+              try { ctx.layout.selectPanel('hive') } catch { /* 面板未就绪 */ }
+              updateSwitchButton()
+            })
+          }
+          box.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin:2px 4px 10px">'
+            + '<span style="font-weight:600;font-size:14px">HiveBot</span>'
+            + '<span data-exit style="cursor:pointer;font-size:12px;color:#8a8578;border:1px solid #e6e1d6;border-radius:8px;padding:1px 8px">‹ DSH</span>'
+            + '</div>'
+            + teams.map(t => `<div data-team="${t.id}" data-name="${t.name}" style="display:flex;gap:8px;align-items:center;padding:7px 8px;border-radius:8px;cursor:pointer"><span style="width:6px;height:6px;background:#3aa675;border-radius:50%"></span><span style="flex:1">${t.name}</span><span style="opacity:.5;font-size:11px">${t.count}</span></div>`).join('')
+          return box
+        }
+
+        const updateSwitchButton = () => {
+          const btn = document.getElementById('hive-switch-btn')
+          if (!btn) return
+          const active = viewMode === 'hive'
+          btn.style.display = active || !footerToggle ? 'flex' : 'none'
+          btn.innerHTML = active
+            ? '<span style="font-size:14px">←</span><span>返回 DSH</span>'
+            : '<span style="font-size:14px">🐳</span><span>HiveBot</span>'
+        }
+
+        const applyViewMode = async (mode, selectPanel = true) => {
+          viewMode = mode === 'hive' ? 'hive' : 'dsh'
+          try { localStorage.setItem(MODE_KEY, viewMode) } catch { /* 存储不可用 */ }
+          const col = sidebarCol()
+          if (viewMode === 'hive') {
+            try {
+              const data = await fetch('/hive/sidebar.json', { headers: { accept: 'application/json' } })
+                .then(r => r.json()).catch(() => null)
+              const teams = Array.isArray(data?.teams) ? data.teams : []
+              const host = sidebarCol()
+              if (host && teams.length > 0) {
+                const box = paintTeams(teams)
+                hideHostSidebar(host)
+                if (box.parentElement !== host) host.appendChild(box)
+              }
+            } catch { /* 左栏结构不符就算了 */ }
+            if (selectPanel) { try { ctx.layout.selectPanel('hive') } catch { /* 面板未就绪 */ } }
+          } else {
+            document.getElementById('hive-side-teams')?.remove()
+            if (col) restoreHostSidebar(col)
+            if (selectPanel) { try { ctx.layout.selectPanel(null) } catch { /* 面板未就绪 */ } }
+          }
+          updateSwitchButton()
+        }
+        window.__hiveSetMode = mode => { void applyViewMode(mode) }
+
+        // 左下角切换器：Hive 模式下是「返回 DSH」，DSH 模式下是「HiveBot」
         const injectSwitch = () => {
-          if (document.getElementById('hive-switch-btn')) return
-          const btn = document.createElement('div')
-          btn.id = 'hive-switch-btn'
-          btn.innerHTML = '<span style="font-size:14px">🐳</span><span>HiveBot</span>'
-          btn.setAttribute('role', 'button')
-          btn.style.cssText = 'position:fixed;left:64px;bottom:14px;z-index:9998;clip-path:none;-webkit-clip-path:none;display:flex;align-items:center;gap:6px;width:auto;padding:6px 12px;border:1px solid #e6e1d6;background:#fff;border-radius:12px;cursor:pointer;font-size:13px;color:#2b2a26;box-shadow:0 4px 14px rgba(0,0,0,.06);text-align:left'
-          btn.onmouseenter = () => { btn.style.background = '#f7f5ef' }
-          btn.onmouseleave = () => { btn.style.background = '#fff' }
-          btn.onclick = () => { if (window.__openHiveWorkbench) window.__openHiveWorkbench() }
-          document.body.appendChild(btn)
+          let btn = document.getElementById('hive-switch-btn')
+          if (!btn) {
+            btn = document.createElement('div')
+            btn.id = 'hive-switch-btn'
+            btn.setAttribute('role', 'button')
+            btn.style.cssText = 'position:fixed;left:64px;bottom:14px;z-index:9998;clip-path:none;-webkit-clip-path:none;display:flex;align-items:center;gap:6px;width:auto;padding:6px 12px;border:1px solid #e6e1d6;background:#fff;border-radius:12px;cursor:pointer;font-size:13px;color:#2b2a26;box-shadow:0 4px 14px rgba(0,0,0,.06);text-align:left'
+            btn.onmouseenter = () => { btn.style.background = '#f7f5ef' }
+            btn.onmouseleave = () => { btn.style.background = '#fff' }
+            btn.onclick = () => { void applyViewMode(viewMode === 'hive' ? 'dsh' : 'hive') }
+            document.body.appendChild(btn)
+          }
+          updateSwitchButton()
         }
         document.addEventListener('DOMContentLoaded', injectSwitch)
         setTimeout(injectSwitch, 800)
         setTimeout(injectSwitch, 2500)
+
+        // DSH 左栏底部的常驻入口，不占主区域
+        try {
+          ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+            name: 'sidebar.footer.action',
+            id: 'hive-switch',
+            order: 10,
+          }, () => h('button', {
+            type: 'button',
+            id: 'hive-footer-toggle',
+            title: '切换到 HiveBot',
+            style: { border: '1px solid #e2ded2', background: '#fff', borderRadius: 10, padding: '4px 8px', cursor: 'pointer', fontSize: 13, lineHeight: 1.2 },
+            onClick: () => { void applyViewMode('hive') },
+          }, '🐳')))
+        } catch { /* 宿主没有这个槽位就算了，用左下角兜底 */ }
+
+        // 槽位异步渲染：以 DOM 实际存在为准，失败时保留下左角兜底按钮
+        const detectFooterToggle = () => {
+          const found = document.getElementById('hive-footer-toggle') !== null
+          if (found !== footerToggle) {
+            footerToggle = found
+            updateSwitchButton()
+          }
+        }
+        setTimeout(detectFooterToggle, 1600)
+        setTimeout(detectFooterToggle, 3000)
+        setInterval(detectFooterToggle, 3000)
 
         // 隐藏宿主渲染的面板标题（只隐藏 iframe 附近的，不动侧栏项）
         const hidePanelTitle = () => {
@@ -482,73 +589,20 @@ window.__ModuleLoader__.load({
         }
         setTimeout(probeDom, 3000)
 
-        // 首次安装后自动进入 HiveBot 桌面（鱼鱼那种体验）；之后靠左下 🐳 手动进
-        const welcomeOnce = () => {
-          try {
-            const key = 'hiveWelcomedV1'
-            if (localStorage.getItem(key) === '1') return
-            localStorage.setItem(key, '1')
-            setTimeout(() => { try { window.__openHiveWorkbench?.() } catch { /* 打不开就算了 */ } }, 1200)
-          } catch { /* 存储不可用就算了 */ }
-        }
-        welcomeOnce()
+        // 启动时恢复上次的视图模式（默认 DSH）。不再自动打开 HiveBot 工作台。
+        setTimeout(() => { void applyViewMode(viewMode) }, 900)
+        setTimeout(() => { void applyViewMode(viewMode) }, 2200)
 
-        // 左栏替换：把 DSH 左栏内容换成我们的团队列表（鱼鱼那种）
-        const paintSidebar = async () => {
-          try {
-            const col = document.querySelector('[class*="sidebarCol"]')
-            if (!col) return
-            if (col.querySelector('#hive-side-teams')) return
-            const data = await fetch('/hive/sidebar.json', { headers: { accept: 'application/json' } })
-              .then(r => r.json()).catch(() => null)
-            const teams = Array.isArray(data?.teams) ? data.teams : []
-            if (teams.length === 0) return
-            const box = document.createElement('div')
-            box.id = 'hive-side-teams'
-            box.style.cssText = 'padding:10px 8px;font-size:13px;height:100%;overflow:auto'
-            box.innerHTML = '<div style="font-weight:600;margin:2px 8px 10px;font-size:14px">HiveBot</div>'
-              + teams.map(t => `<div data-team="${t.id}" data-name="${t.name}" style="display:flex;gap:8px;align-items:center;padding:7px 8px;border-radius:8px;cursor:pointer"><span style="width:6px;height:6px;background:#3aa675;border-radius:50%"></span><span style="flex:1">${t.name}</span><span style="opacity:.5;font-size:11px">${t.count}</span></div>`).join('')
-            box.addEventListener('click', event => {
-              const row = event.target.closest('[data-team]')
-              if (!row) return
-              try { ctx.layout.selectPanel('hive') } catch { /* 面板未就绪 */ }
-            })
-            ;[...col.children].forEach(node => { node.style.display = 'none' })
-            col.appendChild(box)
-          } catch { /* 结构不符就算了 */ }
-        }
-        setTimeout(paintSidebar, 1500)
-        setInterval(paintSidebar, 5000)
-
-        // 左栏注入：把鱼鱼那种「团队列表」放进来（先做骨架，点团队切到面板）
-        const paintSidebarTeams = async () => {
-          try {
-            if (document.getElementById('hive-side-teams')) return
-            const anchors = [...document.querySelectorAll('div,section,aside,nav')]
-              .filter(node => node.children.length > 0 && /工作区/.test(node.textContent || '') && (node.textContent || '').length < 400)
-            const anchor = anchors[0]
-            if (!anchor) return
-            const list = await fetch('/hive/groups', { headers: { accept: 'application/json' } }).then(r => r.json()).catch(() => ({ groups: [] }))
-            const groups = Array.isArray(list.groups) ? list.groups.slice(0, 12) : []
-            if (groups.length === 0) return
-            const box = document.createElement('div')
-            box.id = 'hive-side-teams'
-            box.style.cssText = 'margin:8px 0;padding:6px;border-top:1px solid rgba(0,0,0,.06)'
-            box.innerHTML = '<div style="font-size:11px;opacity:.6;margin:2px 6px 6px">HiveBot 团队</div>'
-              + groups.map(g => `<div data-team="${g.id}" style="display:flex;align-items:center;gap:8px;padding:6px;border-radius:8px;cursor:pointer;font-size:13px"><span style="opacity:.7">▾</span><span>${g.name}</span><span style="margin-left:auto;opacity:.5;font-size:11px">${(g.members || []).length}</span></div>`).join('')
-            box.addEventListener('click', event => {
-              const row = event.target.closest('[data-team]')
-              if (!row) return
-              select()
-            })
-            anchor.parentElement?.insertBefore(box, anchor.nextSibling) || anchor.appendChild(box)
-          } catch { /* 左栏结构不符就算了 */ }
-        }
-        setInterval(paintSidebarTeams, 4000)
-
-        const select = () => { try { ctx.layout.selectPanel('hive') } catch { /* 面板未就绪 */ } }
-        setTimeout(select, 500)
-        setTimeout(select, 1500)
+        // 宿主重渲染会把左栏换回来：Hive 模式下持续补齐团队列表
+        setInterval(() => {
+          if (viewMode !== 'hive') return
+          const col = sidebarCol()
+          if (!col) return
+          hideHostSidebar(col)
+          const box = document.getElementById('hive-side-teams')
+          if (!box) void applyViewMode('hive', false)
+          else if (box.parentElement !== col) col.appendChild(box)
+        }, 3000)
       },
     }
   },
