@@ -442,11 +442,21 @@ window.__ModuleLoader__.load({
           try {
             const w = ctx.uiWorkspace
             const k = o => (o ? Object.keys(o).join('|') : '-')
+            // 方法可能挂在原型上：沿原型链收集所有属性名
+            const protoNames = obj => {
+              const out = new Set()
+              let cur = obj
+              while (cur && cur !== Object.prototype) {
+                for (const name of Object.getOwnPropertyNames(cur)) out.add(name)
+                cur = Object.getPrototypeOf(cur)
+              }
+              return [...out].join('|')
+            }
             const payload = encodeURIComponent(JSON.stringify({
-              probe: 'svc',
-              uiSession: k(ctx.uiSession),
-              uiConversation: k(ctx.uiConversation),
-              sessions: k(ctx.sessions),
+              probe: 'proto',
+              uiWorkspaceProto: protoNames(ctx.uiWorkspace),
+              sessionsProto: protoNames(ctx.uiWorkspace?.sessions),
+              selectionProto: protoNames(ctx.uiWorkspace?.selection),
             }))
             fetch('/hive/debug/dom?payload=' + payload, { headers: { accept: 'application/json' } }).catch(() => {})
           } catch (e) { /* 探针失败不影响功能 */ }
@@ -514,12 +524,7 @@ window.__ModuleLoader__.load({
           layer.style.display = 'flex'
         }
         window.__openHiveApp = openApp
-        const btn = document.createElement('div')
-        btn.id = 'hive-open-btn'
-        btn.textContent = '🐳 HiveBot'
-        btn.style.cssText = 'position:fixed;left:64px;bottom:14px;z-index:99998;padding:6px 12px;border:1px solid #e6e1d6;background:#fff;border-radius:12px;cursor:pointer;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.06)'
-        btn.onclick = openApp
-        document.body.appendChild(btn)
+        // 主入口只留左栏（与鱼鱼一致：一个界面，不跳独立页面）；🐳 按钮不再创建
         return
         // eslint-disable-next-line no-unreachable
         // 同时把选择器全部限定在 .hy-root 下，避免污染宿主侧栏（对齐 ds-bot 的 scaleCss 做法）。
