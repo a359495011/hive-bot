@@ -16,9 +16,9 @@ import { join, dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { tidyScope } from './memory-tidy.js'
 
-const LIMITS = { team: 4000, own: 8000 }
+const LIMITS = { team: 4000, own: 8000, group: 6000 }
 const MAX_ENTRY = 300
-const HEADER = { team: '# 团队记忆', own: '# Bot 记忆' }
+const HEADER = { team: '# 团队记忆', own: '# Bot 记忆', group: '# 群记忆' }
 
 /** 看起来像密钥的内容一律拒收——记忆是数据，不是保险箱。 */
 const SECRET_LIKE = /(sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY)/
@@ -42,6 +42,7 @@ export class MemoryStore {
 
   fileOf(scope, botId) {
     if (scope === 'team') return join(this.root, 'team.md')
+    if (scope === 'group') return join(this.root, 'groups', String(botId), 'MEMORY.md')
     return join(this.root, 'bots', String(botId), 'MEMORY.md')
   }
 
