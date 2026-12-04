@@ -67,7 +67,7 @@ export const KNOWN_TOOLS = new Set([
   'hive_memory_add', 'hive_memory_search', 'hive_memory_tidy',
   'hive_bot_list', 'hive_bot_update', 'hive_queue_status',
   // 只有主管（lead）能拿到：建团队、调人
-  'hive_team_add', 'hive_team_remove',
+  'hive_team_add', 'hive_team_remove', 'hive_cli',
 ])
 
 export const TEAM_TOOLS = ['hive_team_add', 'hive_team_remove']
