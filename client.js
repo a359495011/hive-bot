@@ -396,11 +396,13 @@ window.__ModuleLoader__.load({
           frame.src = '/hive/ui'
           host.style.display = 'flex'
         }
-        ctx.slots.inject('main', () => ctx.slots.register({
-          name: 'main',
-          key: 'hive',
-          order: 20,
-        }, () => h(App, {})))
+        // 不再占用 DSH 主区域（否则聊天窗口被我们的 iframe 顶掉）。
+        // HiveBot 一律通过左下 🐳 浮层进入。
+        // ctx.slots.inject('main', () => ctx.slots.register({
+        //   name: 'main',
+        //   key: 'hive',
+        //   order: 20,
+        // }, () => h(App, {})))
 
         try {
           ctx.slots.inject('settings.general.item', () => ctx.slots.register({
