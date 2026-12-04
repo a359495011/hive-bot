@@ -71,6 +71,8 @@ export const KNOWN_TOOLS = new Set([
 ])
 
 export const TEAM_TOOLS = ['hive_team_add', 'hive_team_remove']
+// 主管还需要“看”的能力：查花名册、查群、看群记录，否则它报不出编制
+export const LEAD_READ_TOOLS = ['hive_bot_list', 'hive_group_list', 'hive_group_log', 'hive_queue_status']
 
 const DEFAULT_TOOLS = ['hive_call', 'hive_group_post', 'hive_send', 'hive_memory_search', 'hive_memory_add']
 
@@ -109,7 +111,9 @@ export async function createOrganization({ skeleton, bots, groups, log, defaultM
       const bot = await bots.create({
         name: member.name,
         instructions: instructionsFor(member, groupName),
-        allowedTools: member.slot === 'lead' ? [...new Set([...tools, ...TEAM_TOOLS])] : tools,
+        allowedTools: member.slot === 'lead'
+          ? [...new Set([...tools, ...TEAM_TOOLS, ...LEAD_READ_TOOLS])]
+          : tools,
         tags: [groupName, member.slot],
       })
       createdBots.push(bot)
