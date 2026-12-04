@@ -299,7 +299,7 @@
     <div class="topline">
       <b>HiveBot</b>
       <div class="acts">
-        <button class="act" type="button" title="文件夹">🗂</button>
+        <button class="act" type="button" title="编制包市场" onclick="openMarket()">🗂</button>
         <button class="act" type="button" title="搜索" onclick="(function(){var q=prompt('搜索角色（留空=清除）');window.__hiveFilter=(q||'').trim();renderCards()})()">🔍</button>
         <button class="act" type="button" id="newTeamBtn" title="新建团队">＋</button>
       </div>
@@ -795,6 +795,18 @@
     if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)))
   }
 
+  function openMarket() {
+    var old = document.getElementById('marketLayer')
+    if (old) { old.remove(); return }
+    var layer = document.createElement('div')
+    layer.id = 'marketLayer'
+    layer.style.cssText = 'position:fixed;inset:0;background:#f7f4ee;z-index:100000;display:flex;flex-direction:column'
+    layer.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid #eee9dd">'
+      + '<b style="font-size:14px">编制包市场</b>'
+      + '<button type="button" onclick="document.getElementById(\'marketLayer\').remove()" style="border:1px solid #e2ded2;background:#fff;border-radius:10px;padding:6px 14px;cursor:pointer;font-size:12px">关闭</button>'
+      + '</div><iframe src="/hive/market/page" style="flex:1;border:0;width:100%"></iframe>'
+    document.body.appendChild(layer)
+  }
   function updateHint() {
     var box = document.getElementById('input')
     if (!box) return
