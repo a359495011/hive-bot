@@ -279,6 +279,10 @@
   .aside-head { position:relative; }
   .member-row { padding:5px 10px 5px 14px; }
   .member-row .mini { width:38px; height:38px; font-size:14px; }
+  .strip { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; padding:8px 10px 6px; }
+  .strip div { background:#faf7f0; border:1px solid #eee9dd; border-radius:10px; padding:5px 4px; text-align:center; }
+  .strip b { display:block; font-size:15px; }
+  .strip span { font-size:10px; color:#8a8578; }
   .member-row .diamond { width:7px; height:7px; background:#ff7a3d; transform:rotate(45deg); flex:0 0 auto; margin-left:4px; }
   .topline { display:flex; align-items:center; justify-content:space-between; gap:10px; }
   .topline b { font-size:16px; }
@@ -315,6 +319,12 @@
         <div class="meta"><b>HiveBot</b><span>总协调主管</span></div>
       </div>
       <span id="count" style="display:none">0</span>
+      <div class="strip" id="strip">
+        <div><b id="sPending">–</b><span>待投</span></div>
+        <div><b id="sRunning">–</b><span>在跑</span></div>
+        <div><b id="sFailed">–</b><span>卡住</span></div>
+        <div><b id="sDone">–</b><span>完成</span></div>
+      </div>
     </div>
     <div class="cards" id="cards"></div>
   </aside>
@@ -530,6 +540,12 @@
 
   function renderCards() {
     elCards.textContent = ''
+    var totals = window.__hiveTotals || {}
+    var setNum = function (id, value) { var el = document.getElementById(id); if (el) el.textContent = String(value || 0) }
+    setNum('sPending', totals.pending)
+    setNum('sRunning', totals.running)
+    setNum('sFailed', totals.failed)
+    setNum('sDone', totals.done)
     if (!window.__hiveBots) { loadBots().then(renderCards); return }
     var bots = Object.values(window.__hiveBots || {})
     elCount.textContent = String(bots.length)
@@ -798,8 +814,17 @@
     try {
       var r = await fetch('/hive/status', { headers: { accept: 'application/json' } })
       var d = await r.json()
+      var list = d.bots || []
       var map = {}
-      ;(d.bots || []).forEach(function (b) { map[b.name] = b })
+      var totals = { pending: 0, running: 0, failed: 0, done: 0 }
+      list.forEach(function (b) {
+        map[b.name] = b
+        totals.pending += b.pending || 0
+        totals.running += b.inflight || 0
+        totals.failed += (Array.isArray(d.counts) ? (d.counts.find(function (c) { return c.bot === b.name })?.failed || 0) : 0)
+        totals.done += (Array.isArray(d.counts) ? (d.counts.find(function (c) { return c.bot === b.name })?.settled || 0) : 0)
+      })
+      window.__hiveTotals = totals
       window.__hiveBots = map
     } catch (e) { /* 忽略 */ }
   }
