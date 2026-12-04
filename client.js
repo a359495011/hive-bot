@@ -441,15 +441,14 @@ window.__ModuleLoader__.load({
         const probeUiWorkspace = async () => {
           try {
             const w = ctx.uiWorkspace
-            const keysOf = o => (o ? Object.keys(o).map(k => [k, typeof o[k]]) : [])
+            const k = o => (o ? Object.keys(o).join('|') : '-')
             const payload = encodeURIComponent(JSON.stringify({
               probe: 'nav',
-              layout: keysOf(ctx.layout),
-              navigation: keysOf(ctx.layout?.navigation),
-              panels: keysOf(ctx.layout?.panels),
-              sessions: keysOf(ctx.sessions),
-              wsView: keysOf(w?.view),
-              wsMainReady: keysOf(w?.mainReference?.readiness),
+              layout: k(ctx.layout),
+              navigation: k(ctx.layout?.navigation),
+              panels: k(ctx.layout?.panels),
+              sessions: k(ctx.sessions),
+              wsView: k(w?.view),
             }))
             fetch('/hive/debug/dom?payload=' + payload, { headers: { accept: 'application/json' } }).catch(() => {})
           } catch (e) { /* 探针失败不影响功能 */ }
