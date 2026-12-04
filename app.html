@@ -98,7 +98,8 @@ function avatarStack(members) {
 async function load() {
   try {
     const [d] = await Promise.all([fetch('/hive/groups', { headers: { accept: 'application/json' } }).then(r => r.json()), loadDuties()])
-    const groups = (d.groups || []).filter(g => g.kind !== 'dm')
+    const TESTY = /测试|验证|QA|demo|Demo/i
+    const groups = (d.groups || []).filter(g => g.kind !== 'dm' && !TESTY.test(g.name))
     if (groups.length === 0) {
       $('list').innerHTML = '<div class="sect">还没有团队。对主脑说「建一个女装文案组」。</div>'
       return
