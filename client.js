@@ -431,9 +431,9 @@ window.__ModuleLoader__.load({
           if (document.getElementById('hive-switch-btn')) return
           const btn = document.createElement('div')
           btn.id = 'hive-switch-btn'
-          btn.innerHTML = '<span style="font-size:15px">🐳</span><span>HiveBot 工作台</span>'
+          btn.innerHTML = '<span style="font-size:14px">🐳</span><span>HiveBot</span>'
           btn.setAttribute('role', 'button')
-          btn.style.cssText = 'position:fixed;left:12px;bottom:78px;z-index:9998;clip-path:none;-webkit-clip-path:none;display:flex;align-items:center;gap:8px;width:212px;padding:9px 12px;border:1px solid #e6e1d6;background:#fff;border-radius:12px;cursor:pointer;font-size:13px;color:#2b2a26;box-shadow:0 4px 14px rgba(0,0,0,.06);text-align:left'
+          btn.style.cssText = 'position:fixed;left:64px;bottom:14px;z-index:9998;clip-path:none;-webkit-clip-path:none;display:flex;align-items:center;gap:6px;width:auto;padding:6px 12px;border:1px solid #e6e1d6;background:#fff;border-radius:12px;cursor:pointer;font-size:13px;color:#2b2a26;box-shadow:0 4px 14px rgba(0,0,0,.06);text-align:left'
           btn.onmouseenter = () => { btn.style.background = '#f7f5ef' }
           btn.onmouseleave = () => { btn.style.background = '#fff' }
           btn.onclick = () => { if (window.__openHiveWorkbench) window.__openHiveWorkbench() }
