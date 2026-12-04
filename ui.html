@@ -699,6 +699,10 @@
   function loadGroups() {
     return api('/hive/groups').then(function (json) {
       state.groups = json.groups || []
+        if (window.__hiveFirstOpen !== true) {
+          window.__hiveFirstOpen = true
+          setTimeout(function () { var h = document.getElementById('hall'); if (h) { h.classList.add('on'); paintBots() } }, 200)
+        }
       elHealth.style.background = '#22c55e'
       elMeta.textContent = state.groups.length + ' 个角色 · ' + timeText(Date.now())
       if (state.current && !state.groups.some(function (g) { return g.id === state.current })) state.current = null
