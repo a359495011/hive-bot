@@ -378,7 +378,7 @@
   </div>
 </div>
 
-<button id="backDsh" type="button" onclick="location.href='/'" style="position:fixed;left:12px;top:12px;z-index:99999;width:auto;text-align:left;border:1px solid #e6e1d6;background:#fff;border-radius:12px;padding:9px 12px;font-size:13px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.06)">← 回 DSH</button>
+<button id="backDsh" type="button" onclick="(function(){try{if(window.parent&&window.parent!==window){var w=window.parent.document.getElementById('hive-wb');if(w){w.style.display='none';return}}location.href='/'}catch(e){location.href='/'}})()" style="position:fixed;left:12px;top:12px;z-index:99999;width:auto;text-align:left;border:1px solid #e6e1d6;background:#fff;border-radius:12px;padding:9px 12px;font-size:13px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.06)">← 回 DSH</button>
 <div class="toast" id="toast"></div>
 
 <script>
