@@ -521,10 +521,12 @@ window.__ModuleLoader__.load({
 
         // 只开一处注入：接管 sidebar.workspaces（两段式：最近 + 团队）
         try {
+          const existing = ctx.slots.entries?.('sidebar.workspaces') ?? []
+          const maxPriority = existing.reduce((max, e) => Math.max(max, Number(e?.priority ?? 0)), 0)
           ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register({
             name: 'sidebar.workspaces',
             id: 'hive-teams',
-            priority: 50,
+            priority: maxPriority + 10,
           }, () => h(TeamSidebar, {})))
         } catch (error) {
           console.warn('[hive] 槽位注册失败：' + String(error?.message ?? error))
@@ -535,7 +537,7 @@ window.__ModuleLoader__.load({
             const entries = ctx.slots.entries?.('sidebar.workspaces') ?? []
             const payload = encodeURIComponent(JSON.stringify({
               probe: 'slots',
-              entries: entries.map(e => String(e?.id ?? e?.name ?? e)).join('|').slice(0, 300),
+              entries: entries.map(e => String(e?.id ?? e?.name ?? '?') + ':' + String(e?.priority ?? '?')).join('|').slice(0, 300),
               count: entries.length,
             }))
             fetch('/hive/debug/dom?payload=' + payload, { headers: { accept: 'application/json' } }).catch(() => {})
