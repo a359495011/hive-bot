@@ -527,38 +527,41 @@
   window.__openHall = openHall
 
   function renderCards() {
-    elCount.textContent = String(state.groups.length)
     elCards.textContent = ''
-    if (state.groups.length === 0) {
+    var bots = Object.values(window.__hiveBots || {})
+    elCount.textContent = String(bots.length)
+    if (bots.length === 0) {
       var tip = document.createElement('div')
       tip.className = 'empty-aside'
-      tip.innerHTML = '还没有团队。<br>说一句 <b>「建一个文案组」</b>，<br>这里就会长出来。'
+      tip.innerHTML = '还没有角色。<br>说一句 <b>「建一个文案组」</b>，<br>这里就会长出来。'
       elCards.appendChild(tip)
       return
     }
-    var bots = window.__hiveBots || {}
-    state.groups.forEach(function (g) {
-      var members = Array.isArray(g.members) ? g.members : []
-      // 分组头：组名 + 人数，点击进群聊
+    // 按 section 分组（取第一个 tag；与 ds-bot 的 section 模型一致）
+    var sections = {}
+    var order = []
+    bots.forEach(function (b) {
+      var t = (Array.isArray(b.tags) && b.tags.length > 0) ? b.tags[0] : '未分组'
+      if (!sections[t]) { sections[t] = []; order.push(t) }
+      sections[t].push(b)
+    })
+    order.forEach(function (name) {
       var head = document.createElement('div')
       head.className = 'group-head'
-      head.innerHTML = '▾ <b>' + g.name + '</b> <span>' + members.length + '</span>'
-      head.onclick = function () { select(g.id) }
+      head.innerHTML = '▾ <b>' + name + '</b> <span>' + sections[name].length + '</span>'
       elCards.appendChild(head)
-      // 成员行：头像 / 名字 / 职责 / 状态点
-      members.forEach(function (name) {
-        var b = bots[name] || { name: name, instructions: '' }
+      sections[name].forEach(function (b) {
         var row = document.createElement('div')
         row.className = 'member-row'
-        row.onclick = function () { select(g.id) }
+        row.onclick = function () { if (typeof openDm === 'function') openDm(b.name) }
         var mini = document.createElement('div')
         mini.className = 'mini'
-        mini.textContent = (b.avatar || name || '?').slice(0, 2)
+        mini.textContent = (b.avatar || b.name || '?').slice(0, 2)
         var who = document.createElement('div')
         who.className = 'who'
-        var nm = document.createElement('b'); nm.textContent = name
+        var nm = document.createElement('b'); nm.textContent = b.name
         var duty = document.createElement('span')
-        duty.textContent = String(b.instructions || g.tagline || '协作').replace(/\s+/g, ' ').slice(0, 18)
+        duty.textContent = String(b.instructions || '点开私聊').replace(/\s+/g, ' ').slice(0, 18)
         who.appendChild(nm); who.appendChild(duty)
         var st = document.createElement('span')
         st.className = 'st'

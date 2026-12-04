@@ -391,6 +391,10 @@ export function apply(ctx, config = {}) {
         const row = counts.find(item => item.bot === bot.name)
         return {
           name: bot.name,
+          id: bot.id,
+          avatar: bot.avatar ?? '',
+          tags: Array.isArray(bot.tags) ? bot.tags : [],
+          instructions: String(bot.instructions ?? '').slice(0, 60),
           status: bot.status,
           online: bot.online,
           pending: row?.pending ?? 0,
