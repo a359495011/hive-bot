@@ -753,7 +753,9 @@ export function apply(ctx, config = {}) {
                   return panelReply(res, 403, { ok: false, code: ErrorCode.PANEL_FORBIDDEN, message: 'Host 不是本机', hint: '用 127.0.0.1 / localhost 打开界面' })
                 }
                 const originHeader = req.headers.origin
-                if (originHeader !== undefined) {
+                // 探针：插件客户端来自宿主容器（非 http 同源），只放行这一个调试路由
+                const isDebugProbe = url.pathname === '/hive/debug/dom'
+                if (originHeader !== undefined && !isDebugProbe) {
                   let originHost = ''
                   try { originHost = new URL(String(originHeader)).host } catch { originHost = '' }
                   if (originHost !== hostHeader) {
