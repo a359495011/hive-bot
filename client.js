@@ -360,18 +360,30 @@ window.__ModuleLoader__.load({
             return () => { alive = false; clearInterval(timer) }
           }, [])
           const open = sessionId => {
-            if (!sessionId) {
-              console.warn('[hive] 这个团队/成员还没有会话 id，无法跳转')
+            // 入参强校验：只接受非空字符串，绝不透传
+            if (typeof sessionId !== 'string' || sessionId.trim() === '') {
+              console.warn('[hive] sessionId 必须是非空字符串，收到：' + String(sessionId))
               return
             }
-            const w = ctx.uiWorkspace
-            // 实测：selection.set({sessionId}) 生效；传字符串会把选中清空（静默失效），禁止使用
+            const sel = ctx.uiWorkspace?.selection
+            if (typeof sel?.set !== 'function') {
+              console.warn('[hive] 宿主没有 selection.set，无法切会话')
+              return
+            }
+            // 实测：getSnapshot() 返回 { sessionId }（不是 mainReference）
+            const snapOf = () => { try { return String(sel.getSnapshot?.()?.sessionId ?? '') } catch { return '' } }
+            const prev = snapOf()
             try {
-              w?.selection?.set?.({ sessionId })
-              const after = String(w?.selection?.getSnapshot?.()?.sessionId ?? '')
-              if (after !== sessionId) console.warn('[hive] 切会话未生效：期望 ' + sessionId + '，实际 ' + after)
+              sel.set({ sessionId })
             } catch (error) {
-              console.warn('[hive] 切会话失败：' + String(error?.message ?? error))
+              console.warn('[hive] 切会话抛错：' + String(error?.message ?? error))
+              if (prev !== '') { try { sel.set({ sessionId: prev }) } catch { /* 回滚失败没办法 */ } }
+              return
+            }
+            const now = snapOf()
+            if (now !== sessionId) {
+              console.warn('[hive] 切会话未生效：期望 ' + sessionId + '，实际 ' + now + '，回滚到 ' + prev)
+              if (prev !== '') { try { sel.set({ sessionId: prev }) } catch { /* 回滚失败没办法 */ } }
             }
           }
           const recent = teams.slice(0, 3)
