@@ -923,6 +923,7 @@ export function apply(ctx, config = {}) {
                   id: group.id,
                   name: group.name,
                   count: Array.isArray(group.members) ? group.members.length : 0,
+                  members: Array.isArray(group.members) ? group.members.map(String) : [],
                 }))
                 return panelReply(res, 200, { ok: true, teams })
               }
