@@ -428,18 +428,14 @@ window.__ModuleLoader__.load({
         const probeUiWorkspace = () => {
           try {
             const w = ctx.uiWorkspace
-            let snap
-            try { snap = w?.selection?.getSnapshot?.() } catch (e) { snap = 'ERR:' + String(e?.message ?? e) }
-            const shape = v => {
-              if (v === null || v === undefined) return String(v)
-              if (typeof v !== 'object') return typeof v
-              return Object.keys(v).slice(0, 12).map(k => [k, typeof v[k]])
-            }
+            const keysOf = o => (o ? Object.keys(o).map(k => [k, typeof o[k]]) : [])
             const payload = encodeURIComponent(JSON.stringify({
-              probe: 'selection',
-              snap: shape(snap),
-              snapSession: shape(snap?.session),
-              snapRecord: shape(snap?.record),
+              probe: 'sessions',
+              sessions: keysOf(w?.sessions),
+              manager: keysOf(w?.sessions?.manager),
+              selection: keysOf(w?.selection),
+              mainRefSessionId: String(w?.mainReference?.sessionId ?? ''),
+              mainRefRecord: keysOf(w?.mainReference?.record),
             }))
             fetch('/hive/debug/dom?payload=' + payload, { headers: { accept: 'application/json' } }).catch(() => {})
           } catch (e) { /* 探针失败不影响功能 */ }
