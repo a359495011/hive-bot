@@ -114,6 +114,10 @@ async function load() {
       if (f.kind === 'human') return '我'
       return f.name || 'Bot'
     }
+    if (current === null) {
+      const first = teams.find(t => t.name === '女装文案组') || teams[0]
+      if (first) current = first.id
+    }
     const recent = teams.slice(0, 3)
     $('list').innerHTML = '<div class="sect">最近</div>'
       + recent.map(t => '<div class="task" data-id="' + t.id + '">'
@@ -141,6 +145,8 @@ async function load() {
     if (current === null) {
       const first = teams.find(t => t.name === '女装文案组') || teams[0]
       if (first) openGroup(first.id)
+    } else if (!$('title').textContent || $('title').textContent === '选一个团队') {
+      openGroup(current)
     }
   } catch (e) {
     $('list').innerHTML = '<div class="sect">读取失败：' + e.message + '</div>'
