@@ -925,6 +925,15 @@ export function apply(ctx, config = {}) {
               if (url.pathname === '/hive/market') return panelReply(res, 200, marketPayload())
               if (url.pathname === '/hive/shell/state') return panelReply(res, 200, shellState())
               // 极简创世界面：群列表 / 群历史 / 页面本体
+              if (url.pathname === '/hive/app') {
+                try {
+                  const page = readFileSync(join(pluginRoot, 'app.html'))
+                  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+                  return res.end(page)
+                } catch (error) {
+                  return panelReply(res, 500, { ok: false, message: `页面读不到：${String(error?.message ?? error)}` })
+                }
+              }
               if (url.pathname === '/hive/sidebar.json') {
                 // 左栏列表用：免 token，只回名字/人数/状态（只读，无敏感字段）
                 const teams = groups.list().map(group => {

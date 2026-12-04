@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HiveBot</title>
+<style>
+  :root{--bg:#f4f1ea;--ink:#1f1c18;--dim:#8a8578;--line:#e8e3d8;--accent:#2f6f9f;--dot:#3aa675}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.6 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;overflow:hidden}
+  .app{display:flex;height:100%}
+  .side{width:300px;flex:0 0 300px;background:#faf8f3;border-right:1px solid var(--line);display:flex;flex-direction:column}
+  .top{display:flex;align-items:center;gap:8px;padding:14px 14px 6px}
+  .top b{font-size:15px}
+  .acts{margin-left:auto;display:flex;gap:6px}
+  .act{width:28px;height:28px;border-radius:50%;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:13px;color:#5f5c54;cursor:pointer}
+  .chief{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 0 12px}
+  .chief img{width:58px;height:58px;border-radius:16px;object-fit:cover}
+  .chief .n{font-weight:700;letter-spacing:.5px}
+  .chief .r{font-size:11px;color:#6f6b60;background:#e9e5d9;border-radius:999px;padding:2px 10px}
+  .list{flex:1;overflow:auto;padding:0 8px 12px}
+  .sect{font-size:11px;color:var(--dim);margin:10px 8px 4px}
+  .row{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;cursor:pointer}
+  .row:hover{background:#f1eee6}
+  .row .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .ct{font-size:11px;color:var(--dim)}
+  .mem{display:flex;align-items:center;gap:8px;padding:5px 8px 5px 26px;border-radius:8px;cursor:pointer}
+  .mem:hover{background:#f1eee6}
+  .mem .av{width:26px;height:26px;border-radius:8px;background:#eef4fa;color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:12px}
+  .mem .d{flex:1;min-width:0}
+  .mem .d b{font-size:13px;display:block}
+  .mem .d i{font-style:normal;font-size:11px;color:var(--dim);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--dot)}
+  .main{flex:1;display:flex;flex-direction:column}
+  .mhead{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
+  .mhead b{font-size:15px}
+  .mhead .tag{font-size:11px;color:#6f6b60;background:#eae6da;border-radius:999px;padding:2px 10px}
+  .msgs{flex:1;overflow:auto;padding:18px 22px}
+  .msg{max-width:660px;margin-bottom:12px}
+  .msg .who{font-size:11.5px;color:var(--dim);margin-bottom:3px}
+  .msg .bub{background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:13.5px;white-space:pre-wrap}
+  .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--dim);gap:6px}
+  .empty .big{font-size:40px}
+  .composer{border-top:1px solid var(--line);padding:12px 18px;background:#fff;display:flex;gap:10px;align-items:center}
+  .composer input{flex:1;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13.5px;outline:none}
+  .composer button{border:0;background:#e8a33d;color:#fff;border-radius:12px;padding:10px 18px;font-size:13px;cursor:pointer}
+  .foot{display:flex;gap:14px;font-size:11px;color:var(--dim);padding:0 18px 10px;background:#fff}
+</style></head>
+<body><div class="app">
+  <aside class="side">
+    <div class="top"><b>HiveBot</b>
+      <div class="acts"><div class="act" title="AI团队编制">🗂</div><div class="act" title="搜索">🔍</div><div class="act" title="新建团队">＋</div></div>
+    </div>
+    <div class="chief">
+      <img src="/hive/assets/avatar-whale-final.png" alt="">
+      <div class="n">HIVEBOT</div>
+      <div class="r">总协调主管</div>
+    </div>
+    <div class="list" id="list"><div class="sect">加载中…</div></div>
+  </aside>
+  <main class="main">
+    <div class="mhead"><b id="title">选一个团队</b><span class="tag" id="count"></span></div>
+    <div class="msgs" id="msgs"><div class="empty"><div class="big">🐳</div><div>左边选一个团队，开始干活</div></div></div>
+    <div class="composer"><input id="input" placeholder="说句话，交给这个团队…"><button id="send">发送</button></div>
+    <div class="foot"><span>Enter 发送</span><span>数据不出本机</span></div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id)
+let current = null
+
+async function load() {
+  try {
+    const d = await fetch('/hive/groups', { headers: { accept: 'application/json' } }).then(r => r.json())
+    const groups = (d.groups || []).filter(g => g.kind !== 'dm')
+    if (groups.length === 0) {
+      $('list').innerHTML = '<div class="sect">还没有团队。对主脑说「建一个女装文案组」。</div>'
+      return
+    }
+    const recent = groups.slice(0, 3)
+    const teams = groups
+    $('list').innerHTML = '<div class="sect">最近</div>'
+      + recent.map(g => '<div class="row" data-id="' + g.id + '"><span class="nm">' + g.name + '</span><span class="ct">' + (g.members || []).length + '</span></div>').join('')
+      + '<div class="sect">团队</div>'
+      + teams.map(g => {
+          const open = current === g.id
+          return '<div class="row" data-id="' + g.id + '" data-toggle="1">'
+            + '<span style="width:12px;opacity:.6">' + (open ? '▾' : '▸') + '</span>'
+            + '<span class="nm">' + g.name + '</span><span class="ct">' + (g.members || []).length + '</span></div>'
+            + (open ? (g.members || []).map(m => '<div class="mem"><div class="av">' + String(m).slice(0, 2) + '</div>'
+                + '<div class="d"><b>' + m + '</b><i>' + (g.tagline || '团队成员') + '</i></div><span class="dot"></span></div>').join('') : '')
+        }).join('')
+  } catch (e) {
+    $('list').innerHTML = '<div class="sect">读取失败：' + e.message + '</div>'
+  }
+}
+
+async function openGroup(id) {
+  current = id
+  const d = await fetch('/hive/groups', { headers: { accept: 'application/json' } }).then(r => r.json()).catch(() => ({ groups: [] }))
+  const g = (d.groups || []).find(x => x.id === id)
+  $('title').textContent = g ? g.name : '团队'
+  $('count').textContent = g ? ((g.members || []).length + ' 人') : ''
+  try {
+    const log = await fetch('/hive/groups/log?group=' + encodeURIComponent(id) + '&limit=20', { headers: { accept: 'application/json' } }).then(r => r.json())
+    const items = (log.events || log.messages || []).slice(-20)
+    $('msgs').innerHTML = items.length === 0
+      ? '<div class="empty"><div class="big">🐳</div><div>还没有消息，说一句试试</div></div>'
+      : items.map(e => '<div class="msg"><div class="who">' + (e.from?.name || e.from || '') + '</div><div class="bub">' + (e.text || '') + '</div></div>').join('')
+  } catch { $('msgs').innerHTML = '<div class="empty">读取消息失败</div>' }
+  load()
+}
+
+$('list').addEventListener('click', event => {
+  const row = event.target.closest('[data-id]')
+  if (!row) return
+  openGroup(row.getAttribute('data-id'))
+})
+$('send').addEventListener('click', async () => {
+  const text = $('input').value.trim()
+  if (!text || !current) return
+  $('input').value = ''
+  try {
+    await fetch('/hive/groups/post', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ group: current, text }) })
+    setTimeout(() => openGroup(current), 400)
+  } catch {}
+})
+$('input').addEventListener('keydown', e => { if (e.key === 'Enter') $('send').click() })
+load()
+setInterval(() => { if (!current) load() }, 8000)
+</script>
+</body></html>

@@ -54,7 +54,8 @@
     "icon.svg",
     "LICENSE",
     "NOTICE",
-    "client.js"
+    "client.js",
+    "app.html"
   ],
   "dsh": {
     "bundle": {
@@ -83,4 +84,3 @@
     "orig-gate": "node tools/orig-gate.mjs"
   }
 }
-

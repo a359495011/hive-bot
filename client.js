@@ -391,12 +391,38 @@ window.__ModuleLoader__.load({
             }))
         }
 
-        ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register({
-          name: 'sidebar.workspaces',
-          id: 'hive-teams',
-          priority: 50,
-        }, () => h(TeamSidebar, {})))
-
+        // 只保留一个入口：左下 🐳 浮层 → /hive/app（真实数据）
+        const openApp = () => {
+          let layer = document.getElementById('hive-wb')
+          if (!layer) {
+            layer = document.createElement('div')
+            layer.id = 'hive-wb'
+            layer.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#f4f1ea;display:flex;flex-direction:column'
+            const bar = document.createElement('div')
+            bar.style.cssText = 'height:38px;display:flex;align-items:center;gap:8px;padding:0 12px;background:#faf8f3;border-bottom:1px solid #e8e3d8;font-size:13px'
+            const back = document.createElement('button')
+            back.textContent = '← 返回 DSH'
+            back.style.cssText = 'border:1px solid #e6e1d6;background:#fff;border-radius:8px;padding:4px 10px;cursor:pointer;font-size:12px'
+            back.onclick = () => { layer.style.display = 'none' }
+            const title = document.createElement('span')
+            title.textContent = 'HiveBot'
+            title.style.cssText = 'font-weight:600'
+            bar.appendChild(back); bar.appendChild(title)
+            const frame = document.createElement('iframe')
+            frame.src = '/hive/app'
+            frame.style.cssText = 'flex:1;border:0;width:100%'
+            layer.appendChild(bar); layer.appendChild(frame)
+            document.body.appendChild(layer)
+          }
+          layer.style.display = 'flex'
+        }
+        window.__openHiveApp = openApp
+        const btn = document.createElement('div')
+        btn.id = 'hive-open-btn'
+        btn.textContent = '🐳 HiveBot'
+        btn.style.cssText = 'position:fixed;left:64px;bottom:14px;z-index:99998;padding:6px 12px;border:1px solid #e6e1d6;background:#fff;border-radius:12px;cursor:pointer;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.06)'
+        btn.onclick = openApp
+        document.body.appendChild(btn)
         return
         // eslint-disable-next-line no-unreachable
         // 同时把选择器全部限定在 .hy-root 下，避免污染宿主侧栏（对齐 ds-bot 的 scaleCss 做法）。
