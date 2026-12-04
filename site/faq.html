@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>常见问题 · HiveBot</title>
+<style>
+  :root{--bg:#f7f9fb;--ink:#16232e;--dim:#5b6b78;--accent:#0e7490;--line:#e2e8ee}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+  .wrap{max-width:800px;margin:0 auto;padding:48px 22px 80px}
+  h1{font-size:28px;margin:0 0 24px}
+  details{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:10px 0}
+  summary{cursor:pointer;font-weight:600}
+  details p{color:#3c4b57;margin:8px 0 0}
+  a{color:var(--accent)}
+  footer{margin-top:44px;color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-top:16px}
+</style></head>
+<body><div class="wrap">
+  <h1>常见问题</h1>
+
+  <details><summary>它需要联网吗？</summary>
+    <p>需要：模型要调 DeepSeek 官方接口。但团队、记忆、密钥、数据都存在你本机，不经过我们的服务器。</p></details>
+
+  <details><summary>我的数据会被上传吗？</summary>
+    <p>不会。插件只在你的电脑上读写本地文件；发出去的内容只有你与模型之间的请求。</p></details>
+
+  <details><summary>装不上怎么办？</summary>
+    <p>先别删文件重装。把 DSH 对话里的报错原文贴给发布方；如果是“校验不符”，说明包不完整，重新拿一次包。详见 <a href="install.html">安装教程</a>。</p></details>
+
+  <details><summary>为什么装了还要自己填业务信息？</summary>
+    <p>因为业务不是通用的：产品、价格、售后政策、禁用词每家都不一样。AI团队编制只给“怎么分工、守什么规矩”，你的业务参数由你填——这样才对得上你的店。</p></details>
+
+  <details><summary>可以用别的模型吗？</summary>
+    <p>可以，那是你的选择。建议用 DeepSeek 官方直连；如果配了第三方中转，对话内容会经过那家服务，请自行判断风险。</p></details>
+
+  <details><summary>团队最多几个人？</summary>
+    <p>一个团队 12 个以内最顺手，实际 3–7 个就够用。一个公司可以有多个团队，互不影响。</p></details>
+
+  <details><summary>能不能自己加岗位、撤岗位？</summary>
+    <p>可以，直接对主管说「加一个剪辑」「先不要分发了」。加人受团队上限约束，监督岗（质检/合规）不能撤。</p></details>
+
+  <details><summary>升级怎么升？</summary>
+    <p>发布方给新包，按安装教程同样步骤再装一次；旧数据保留。当前版本 0.3.0（beta），接口未冻结。</p></details>
+
+  <footer><a href="index.html">← 返回</a> · HiveBot 本地优先，数据不出本机</footer>
+</div></body></html>
