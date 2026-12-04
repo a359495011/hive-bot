@@ -184,6 +184,13 @@ export class GroupService {
     if (patch.avatar !== undefined) group.avatar = String(patch.avatar).slice(0, 4)
     if (patch.color !== undefined && /^#[0-9a-fA-F]{6}$/.test(String(patch.color))) group.color = String(patch.color)
     if (patch.tagline !== undefined) group.tagline = String(patch.tagline).slice(0, 20)
+    // 成员变更（加岗/撤岗用）：去重、拒空
+    if (patch.members !== undefined) {
+      if (!Array.isArray(patch.members)) throw new Error('members 必须是数组')
+      const names = [...new Set(patch.members.map(item => String(item).trim()).filter(Boolean))]
+      if (names.length === 0) throw new Error('群成员不能为空：至少留一个人负责')
+      group.members = names
+    }
     this.store.save(state)
     return this.list().find(item => item.id === group.id)
   }
