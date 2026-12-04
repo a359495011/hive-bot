@@ -784,7 +784,7 @@ export function apply(ctx, config = {}) {
                     return panelReply(res, 404, { ok: false, errors: ['没有这个骨架：' + pack + '（可用：文案组/客服组/学习组）'] })
                   }
                   const skeleton = parseYaml(readFileSync(file, 'utf8'))
-                  const result = await createOrganization({ skeleton, bots, groups, log })
+                  const result = await createOrganization({ skeleton, bots, groups, log, defaultModel: defaults.model })
                   return panelReply(res, 200, {
                     ok: result.ok,
                     groupId: result.group?.id ?? '',
@@ -1184,7 +1184,7 @@ export function apply(ctx, config = {}) {
       const file = join(pluginRoot, 'packs', '_skeleton', pack + '.yaml')
       if (!existsSync(file)) throw new Error('没有这个骨架模板：' + pack)
       const skeleton = parseYaml(readFileSync(file, 'utf8'))
-      const result = await createOrganization({ skeleton, bots, groups, log })
+      const result = await createOrganization({ skeleton, bots, groups, log, defaultModel: defaults.model })
       return {
         ok: result.ok,
         groupId: result.group?.id ?? '',

@@ -79,7 +79,13 @@ export function usableTools(names = DEFAULT_TOOLS) {
  * 建组织：先建人、再建群，任何一步失败都回滚。
  * @returns {{ok:boolean, group?:object, bots?:Array, errors?:string[]}}
  */
-export async function createOrganization({ skeleton, bots, groups, log }) {
+export async function createOrganization({ skeleton, bots, groups, log, defaultModel }) {
+  // 预检：没有可用模型路由就不建人（建出来也答不了话）
+  const provider = String(defaultModel?.provider ?? '').trim()
+  const model = String(defaultModel?.model ?? '').trim()
+  if (provider === '' || model === '') {
+    return { ok: false, errors: ['没有可用的模型路由（provider/model 为空），拒绝建人'] }
+  }
   const members = planFromSkeleton(skeleton)
   const check = validatePlan(members, skeleton?.limits ?? {})
   if (!check.ok) return { ok: false, errors: check.errors }
