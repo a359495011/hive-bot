@@ -438,17 +438,28 @@
       var d = await r.json()
       var bots = Array.isArray(d.bots) ? d.bots : []
       grid.innerHTML = ''
+      grid.style.gridTemplateColumns = '1fr'
       bots.forEach(function (b) {
         var card = document.createElement('div')
         card.className = 'hall-card'
+        card.style.cssText = 'display:flex;align-items:center;gap:12px;text-align:left;padding:12px 14px'
         card.onclick = function () { openDm(b.name) }
         var av = document.createElement('div')
-        av.className = 'avatar'
-        av.style.cssText = 'width:56px;height:56px;border-radius:16px;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;background:#eaf3fb;color:#2f6f9f;font-size:22px'
+        av.style.cssText = 'width:42px;height:42px;flex:0 0 auto;border-radius:12px;display:flex;align-items:center;justify-content:center;background:#eaf3fb;color:#2f6f9f;font-size:18px'
         av.textContent = (b.avatar || b.name || '?').slice(0, 2)
         card.appendChild(av)
-        var nm = document.createElement('div'); nm.className = 'hall-name'; nm.textContent = b.name; card.appendChild(nm)
-        var tg = document.createElement('div'); tg.className = 'hall-tag'; tg.textContent = '私聊 · ' + (b.status || ''); card.appendChild(tg)
+        var mid = document.createElement('div')
+        mid.style.cssText = 'flex:1;min-width:0'
+        var nm = document.createElement('div'); nm.className = 'hall-name'; nm.textContent = b.name; mid.appendChild(nm)
+        var tg = document.createElement('div'); tg.className = 'hall-tag'
+        tg.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis'
+        tg.textContent = (b.instructions || '点开私聊').replace(/\s+/g, ' ').slice(0, 34)
+        mid.appendChild(tg)
+        card.appendChild(mid)
+        var dot = document.createElement('span')
+        dot.textContent = (b.status === 'running' ? '●' : '○')
+        dot.style.cssText = 'color:' + (b.status === 'running' ? '#3aa675' : '#c9c4b6') + ';font-size:12px'
+        card.appendChild(dot)
         grid.appendChild(card)
       })
       if (bots.length === 0) grid.innerHTML = '<div style="color:#8a8578">还没有角色</div>'
@@ -487,7 +498,7 @@
       grid.appendChild(card)
     })
   }
-  function openHall() { var h = document.getElementById('hall'); if (!h) return; paintHall(); h.classList.add('on') }
+  function openHall() { var h = document.getElementById('hall'); if (!h) return; paintBots(); h.classList.add('on') }
   function closeHall() { var h = document.getElementById('hall'); if (h) h.classList.remove('on') }
   window.__openHall = openHall
 
