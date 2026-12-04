@@ -411,6 +411,22 @@ window.__ModuleLoader__.load({
             }))
         }
 
+        // 探针：确认 ctx.uiWorkspace 是否存在、有哪些方法（用于诊断 openSession）
+        const probeUiWorkspace = () => {
+          try {
+            const w = ctx.uiWorkspace
+            const payload = encodeURIComponent(JSON.stringify({
+              probe: 'uiWorkspace',
+              exists: w !== undefined && w !== null,
+              type: typeof w,
+              keys: w ? Object.keys(w).map(k => [k, typeof w[k]]) : [],
+              ctxHas: Object.keys(ctx ?? {}).filter(k => /workspace|session|ui/i.test(k)),
+            }))
+            fetch('/hive/debug/dom?payload=' + payload, { headers: { accept: 'application/json' } }).catch(() => {})
+          } catch (e) { /* 探针失败不影响功能 */ }
+        }
+        setTimeout(probeUiWorkspace, 2500)
+
         // 只开一处注入：接管 sidebar.workspaces（两段式：最近 + 团队）
         ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register({
           name: 'sidebar.workspaces',
