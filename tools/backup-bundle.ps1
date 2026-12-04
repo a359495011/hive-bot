@@ -1,4 +1,4 @@
-# 每周离线备份：把整仓（含全部历史）打成一个 bundle 文件。
+﻿# 每周离线备份：把整仓（含全部历史）打成一个 bundle 文件。
 # 用法: pwsh -NoProfile -File tools\backup-bundle.ps1 [-Dest D:\hive-backups] [-Keep 0]
 #   -Keep 0（默认）= 全部保留，不自动删除；只有明确要求清理时才传正数。
 param(

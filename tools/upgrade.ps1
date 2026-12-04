@@ -1,4 +1,4 @@
-# 升级：切 pin → 装 → 自检 → 交给体检脚本重启
+﻿# 升级：切 pin → 装 → 自检 → 交给体检脚本重启
 # 用法: pwsh -NoProfile -File tools\upgrade.ps1 -To <commit> [-DryRun]
 param(
   [Parameter(Mandatory = $true)][string]$To,

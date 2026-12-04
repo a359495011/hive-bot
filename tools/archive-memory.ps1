@@ -1,4 +1,4 @@
-# archive-memory.ps1 —— 记忆闭环一键归档（确定性，不依赖模型判断）
+﻿# archive-memory.ps1 —— 记忆闭环一键归档（确定性，不依赖模型判断）
 #
 # 做三件事：
 #   1) 当天主会话 .zstd → docs/sessions/<日期>-session.log（多帧 zstd 逐帧解）

@@ -1,4 +1,4 @@
-# phase2-extract.ps1 — 从脱敏 payload JSONL 中提取 model 与首条 user 文本
+﻿# phase2-extract.ps1 — 从脱敏 payload JSONL 中提取 model 与首条 user 文本
 param(
   [Parameter(Mandatory = $true)][string]$Payload,
   [Parameter(Mandatory = $true)][string]$Out

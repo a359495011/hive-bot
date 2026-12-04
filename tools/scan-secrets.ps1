@@ -1,4 +1,4 @@
-# scan-secrets.ps1 —— 推送前的密钥/凭据扫描（只读，不改文件）
+﻿# scan-secrets.ps1 —— 推送前的密钥/凭据扫描（只读，不改文件）
 #
 # 用法：
 #   pwsh -NoProfile -File tools/scan-secrets.ps1            # 扫工作区（排除 .git、node_modules）

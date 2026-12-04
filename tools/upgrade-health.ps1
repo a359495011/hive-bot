@@ -1,4 +1,4 @@
-# 升级后体检：60 秒内可达 + 数量一致；不满足就回滚到 From。
+﻿# 升级后体检：60 秒内可达 + 数量一致；不满足就回滚到 From。
 param(
   [int]$ExpectBots,
   [int]$ExpectGroups,

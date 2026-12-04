@@ -1,4 +1,4 @@
-# restart-hive.ps1 - restart watchdog: kill app -> wait -> relaunch -> verify.
+﻿# restart-hive.ps1 - restart watchdog: kill app -> wait -> relaunch -> verify.
 # ASCII-only on purpose: Windows PowerShell 5.1 reads BOM-less .ps1 as ANSI,
 # so any UTF-8 Chinese here would break parsing and the script would exit silently.
 $ErrorActionPreference = 'Continue'
