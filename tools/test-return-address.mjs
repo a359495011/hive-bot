@@ -15,7 +15,7 @@ const queue = { enqueue: (bot, input) => { captured.push({ bot, input }); return
 const log = { info() {}, warn() {} }
 
 const groups = new GroupService(bots, store, { queue }, log)
-groups.create({ name: '测试群', members: ['甲', '乙'] })
+groups.create({ name: '测试群', members: ['甲', '乙'], protocol: 'legacy' })
 
 await groups.post({ group: '测试群', text: '人发的' })
 assert.equal(captured.at(-1).input.returnAddress, `room:${state.groups[0].id}`)
