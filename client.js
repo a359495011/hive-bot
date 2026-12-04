@@ -463,6 +463,35 @@ window.__ModuleLoader__.load({
             fetch('/hive/debug/dom?payload=' + payload, { headers: { accept: 'application/json' } }).catch(() => {})
           } catch (e) { /* 探针失败不影响功能 */ }
         }
+        // iframe（/hive/app）→ 宿主的桥：点成员/团队时由页面发消息，这里真正切会话
+        window.addEventListener('message', event => {
+          const data = event?.data
+          if (!data || data.type !== 'hive:open-session') return
+          const reply = (ok, error) => {
+            try { event.source?.postMessage({ type: 'hive:open-session-result', ok, error }, '*') } catch { /* 回不去就算了 */ }
+          }
+          const sid = data.sessionId
+          if (typeof sid !== 'string' || sid.trim() === '') { reply(false, 'sessionId 必须是非空字符串'); return }
+          const sel = ctx.uiWorkspace?.selection
+          if (typeof sel?.set !== 'function') { reply(false, '宿主不支持切会话（缺少 selection.set）'); return }
+          const snapOf = () => { try { return String(sel.getSnapshot?.()?.sessionId ?? '') } catch { return '' } }
+          const prev = snapOf()
+          try {
+            sel.set({ sessionId: sid })
+          } catch (error) {
+            if (prev !== '') { try { sel.set({ sessionId: prev }) } catch { /* 回滚失败 */ } }
+            reply(false, String(error?.message ?? error))
+            return
+          }
+          const now = snapOf()
+          if (now !== sid) {
+            if (prev !== '') { try { sel.set({ sessionId: prev }) } catch { /* 回滚失败 */ } }
+            reply(false, `未能切换到该会话（期望 ${sid}，实际 ${now || '空'}），已恢复原选中`)
+            return
+          }
+          reply(true)
+        })
+
         // 自测已完成（2026-12-05）：selection.set({sessionId}) 端到端可用，不再每次启动切换会话
 
         // 只开一处注入：接管 sidebar.workspaces（两段式：最近 + 团队）
