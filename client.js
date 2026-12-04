@@ -360,11 +360,26 @@ window.__ModuleLoader__.load({
             return () => { alive = false; clearInterval(timer) }
           }, [])
           const open = sessionId => {
-            if (!sessionId) return
-            try { ctx.uiWorkspace.openSession(sessionId) } catch { /* 打不开就算了 */ }
+            if (!sessionId) {
+              console.warn('[hive] 这个团队还没有会话（组长没有 sessionId），无法跳转')
+              return
+            }
+            try { ctx.uiWorkspace.openSession(sessionId) } catch (error) {
+              console.warn('[hive] 打开会话失败（可能已被删除）：' + String(error?.message ?? error))
+            }
           }
+          const recent = teams.slice(0, 3)
           return h('div', { style: { padding: '8px 6px', fontSize: 13, height: '100%', overflow: 'auto' } },
-            h('div', { style: { fontWeight: 700, margin: '4px 8px 10px' } }, 'HiveBot 团队'),
+            teams.length === 0 ? h('div', { style: { opacity: 0.6, padding: '8px' } }, '还没有团队') : null,
+            h('div', { style: { fontSize: 11, opacity: 0.55, margin: '4px 8px 4px' } }, '最近'),
+            ...recent.map(team => h('div', {
+              key: 'r-' + team.id,
+              style: { padding: '6px 8px', borderRadius: 8, cursor: 'pointer' },
+              onClick: () => open(team.sessionId),
+            },
+              h('div', { style: { fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, team.name),
+              h('div', { style: { fontSize: 11, opacity: 0.6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, team.last || '（还没有消息）'))),
+            h('div', { style: { fontSize: 11, opacity: 0.55, margin: '10px 8px 4px' } }, '团队'),
             ...teams.map(team => {
               const expanded = openIds.has(team.id)
               return h('div', { key: team.id, style: { marginBottom: 2 } },
@@ -391,7 +406,12 @@ window.__ModuleLoader__.load({
             }))
         }
 
-        // 只保留一个入口：左下 🐳 浮层 → /hive/app（真实数据）
+        // 只开一处注入：接管 sidebar.workspaces（两段式：最近 + 团队）
+        ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register({
+          name: 'sidebar.workspaces',
+          id: 'hive-teams',
+          priority: 50,
+        }, () => h(TeamSidebar, {})))
         const openApp = () => {
           let layer = document.getElementById('hive-wb')
           if (!layer) {

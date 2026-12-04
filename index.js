@@ -944,12 +944,19 @@ export function apply(ctx, config = {}) {
                 const teams = groups.list().map(group => {
                   const members = Array.isArray(group.members) ? group.members.map(String) : []
                   const lead = members.length > 0 ? bots.find(members[0]) : undefined
+                  let last = ''
+                  try {
+                    const h = groups.history(group.id, 1)
+                    const tail = Array.isArray(h) && h.length > 0 ? h[h.length - 1] : undefined
+                    last = String(tail?.text ?? '').replace(/\s+/g, ' ').slice(0, 24)
+                  } catch { last = '' }
                   return {
                     id: group.id,
                     name: group.name,
                     count: members.length,
                     members,
                     sessionId: lead?.sessionId ?? '',
+                    last,
                   }
                 })
                 return panelReply(res, 200, { ok: true, teams })
