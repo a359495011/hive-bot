@@ -203,6 +203,16 @@ window.__ModuleLoader__.load({
     }
 
     function QueenShell({ state }) {
+      // 面板直接就是工作台：与 /hive/ui 同一套界面，不再两套。
+      return h('iframe', {
+        key: 'hive-frame',
+        src: '/hive/ui',
+        title: '合衍 Bot',
+        style: { width: '100%', height: '100%', minHeight: '620px', border: '0', display: 'block' },
+      })
+    }
+
+    function QueenShellLegacy({ state }) {
       const counts = state.counts || {}
       const bots = Array.isArray(state.bots) ? state.bots : []
       const groups = Array.isArray(state.groups) ? state.groups : []
