@@ -536,8 +536,13 @@
     if (bots.length === 0) {
       var tip = document.createElement('div')
       tip.className = 'empty-aside'
-      tip.innerHTML = '还没有角色。<br>说一句 <b>「建一个文案组」</b>，<br>这里就会长出来。'
+      tip.innerHTML = '还没有团队。<br>说一句 <b>「建一个文案组」</b>，<br>这里就会长出来。<br><button type="button" id="emptyDemo" style="margin-top:8px;border:1px solid #e6e1d6;background:#fff;border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer">试试：建一个文案组</button>'
       elCards.appendChild(tip)
+      var demo = tip.querySelector('#emptyDemo')
+      if (demo) demo.onclick = function () {
+        var box = document.getElementById('input')
+        if (box) { box.value = '建一个文案组'; box.focus() }
+      }
       return
     }
     // 按 section 分组：优先 tag，其次所属组名，最后「未分组」
@@ -559,6 +564,14 @@
       })
     }
     var collapsed = window.__hiveCollapsed || {}
+    var pinned = []
+    try { pinned = JSON.parse(localStorage.getItem('hivePinned') || '[]') } catch (e) { pinned = [] }
+    window.__hivePinned = pinned
+    order.sort(function (a, b) {
+      var pa = pinned.indexOf(a) >= 0 ? 1 : 0
+      var pb = pinned.indexOf(b) >= 0 ? 1 : 0
+      return pb - pa
+    })
     order.forEach(function (name) {
       var head = document.createElement('div')
       head.className = 'group-head'
@@ -575,6 +588,19 @@
       var label = document.createElement('span')
       label.innerHTML = '<b>' + name + '</b> <span>' + sections[name].length + '</span>'
       head.appendChild(label)
+      var pin = document.createElement('span')
+      pin.textContent = (window.__hivePinned || []).indexOf(name) >= 0 ? '📌' : '📍'
+      pin.title = '置顶/取消置顶'
+      pin.style.cssText = 'margin-left:auto;cursor:pointer;font-size:11px;opacity:.7'
+      pin.onclick = function (e) {
+        e.stopPropagation()
+        var list = window.__hivePinned || []
+        var idx = list.indexOf(name)
+        if (idx >= 0) list.splice(idx, 1); else list.push(name)
+        localStorage.setItem('hivePinned', JSON.stringify(list))
+        renderCards()
+      }
+      head.appendChild(pin)
       head.onclick = function () {
         window.__hiveCollapsed = window.__hiveCollapsed || {}
         window.__hiveCollapsed[name] = !window.__hiveCollapsed[name]
