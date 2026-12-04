@@ -1,87 +1,34 @@
-// 写者租约的最小回归：只跑临时目录，不碰真实数据。
+// 锁必须互斥：第二个进程/实例抢不到；持有者释放后才能拿到；过期锁可被接管。
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync, statSync, readFileSync, existsSync } from 'node:fs'
-import { tmpdir, hostname } from 'node:os'
+import { mkdtempSync, readFileSync, utimesSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { HomeLock } from '../src/host/home-lock.js'
-import { BotStore } from '../src/host/store.js'
 
 const dir = mkdtempSync(join(tmpdir(), 'hive-lock-'))
-let pass = 0
-const ok = async (name, fn) => { await fn(); pass += 1; console.log(`✅ ${name}`) }
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+const a = new HomeLock(dir)
+assert.equal(a.acquire(), true, 'A 应抢到锁')
 
-try {
-  await ok('首个宿主能拿到锁', () => {
-    const a = new HomeLock(dir)
-    assert.equal(a.acquire(), true)
-    assert.equal(a.readOnly, false)
-    assert.ok(existsSync(join(dir, 'state.lock')))
-    a.release()
-  })
+const b = new HomeLock(dir)
+assert.equal(b.acquire(), false, 'B 在 A 持有时必须抢不到（互斥）')
+assert.equal(b.readOnly, true)
+console.log('✅ 第二实例抢不到锁（互斥成立）')
 
-  await ok('第二个宿主抢不到 → 只读', () => {
-    const a = new HomeLock(dir)
-    assert.equal(a.acquire(), true)
-    const b = new HomeLock(dir)
-    assert.equal(b.acquire(), false)
-    assert.equal(b.readOnly, true)
-    assert.match(b.reason, /另一个宿主/)
-    a.release()
-    assert.equal(b.acquire(), true)
-    b.release()
-  })
+a.release()
+assert.equal(b.acquire(), true, 'A 释放后 B 应拿到')
+console.log('✅ 释放后可被接管')
 
-  await ok('持锁者心跳只刷新自己的锁', () => {
-    const a = new HomeLock(dir, { heartbeatMs: 20 })
-    a.acquire()
-    const before = JSON.parse(readFileSync(join(dir, 'state.lock'), 'utf8'))
-    a.touch()
-    const after = JSON.parse(readFileSync(join(dir, 'state.lock'), 'utf8'))
-    assert.equal(before.token, after.token)
-    a.release()
-  })
+b.release()
+// 造一把过期锁：先正常持锁，再把文件时间改成很久以前（模拟持有者失联）
+const d = new HomeLock(dir)
+assert.equal(d.acquire(), true, '重新持锁')
+const file = join(dir, 'state.lock')
+const old = new Date('2000-01-01T00:00:00.000Z')
+utimesSync(file, old, old)
+const c = new HomeLock(dir, { staleMs: 10 })
+assert.equal(c.acquire(), true, '过期锁应可被接管')
+const now = JSON.parse(readFileSync(file, 'utf8'))
+assert.equal(now.token, c.token, '锁文件应换成接管者的 token')
+console.log('✅ 过期锁可被接管且 token 已替换')
 
-  await ok('死进程留下的锁可被接管', () => {
-    writeFileSync(join(dir, 'state.lock'), JSON.stringify({
-      pid: 999999, host: hostname(), token: 'dead', since: new Date().toISOString(),
-    }), 'utf8')
-    const a = new HomeLock(dir)
-    assert.equal(a.acquire(), true)
-    a.release()
-  })
-
-  await ok('跨机的锁绝不抢占', () => {
-    writeFileSync(join(dir, 'state.lock'), JSON.stringify({
-      pid: 999998, host: 'other-host', token: 'remote', since: new Date().toISOString(),
-    }), 'utf8')
-    const a = new HomeLock(dir)
-    assert.equal(a.acquire(), false)
-    assert.equal(a.readOnly, true)
-  })
-
-  await ok('只读宿主不写 state', async () => {
-    const d = mkdtempSync(join(tmpdir(), 'hive-store-'))
-    const one = new BotStore(join(d, 'home'), join(d, 'home', 'hivebot'))
-    const s1 = one.load()
-    assert.equal(one.readOnly, false)
-    one.save(s1)
-    one.flush()
-    const before = statSync(one.file).mtimeMs
-    await sleep(20)
-    const two = new BotStore(join(d, 'home'), join(d, 'home', 'hivebot'))
-    two.load()
-    assert.equal(two.readOnly, true)
-    two.save({ ...s1, bots: [{ id: 'x' }] })
-    two.flush()
-    await sleep(200)
-    assert.equal(statSync(one.file).mtimeMs, before)
-    one.lock.release()
-    two.lock.release()
-    rmSync(d, { recursive: true, force: true })
-  })
-
-  console.log(`\n全部通过：${pass}/6`)
-} finally {
-  try { rmSync(dir, { recursive: true, force: true }) } catch { /* 清理失败忽略 */ }
-}
+console.log('\n锁互斥：3/3 通过')

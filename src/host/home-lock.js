@@ -12,7 +12,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync, unlinkSync } from 'node:fs'
-import { writeFileAtomic } from './atomic.js'
+import { writeFileAtomic, createExclusive } from './atomic.js'
 import { dirname, join } from 'node:path'
 import { hostname } from 'node:os'
 import { randomBytes } from 'node:crypto'
@@ -81,11 +81,19 @@ export class HomeLock {
   }
 
   writeLock() {
+    const body = JSON.stringify({
+      pid: this.pid, host: this.host, token: this.token, since: new Date().toISOString(),
+    })
     try {
-      writeFileAtomic(this.file, JSON.stringify({
-        pid: this.pid, host: this.host, token: this.token, since: new Date().toISOString(),
-      }))
-      return true
+      // 独占创建：已有锁就失败，绝不覆盖别人的锁
+      if (createExclusive(this.file, body)) return true
+      // 走到这里说明锁已被别人创建；若它已过期，清掉再抢一次
+      const existing = this.read()
+      if (existing !== undefined && !this.alive(existing) || this.ageMs() >= this.staleMs) {
+        try { unlinkSync(this.file) } catch { /* 别人先清了 */ }
+        return createExclusive(this.file, body)
+      }
+      return false
     } catch {
       return false
     }
