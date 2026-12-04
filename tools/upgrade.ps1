@@ -14,8 +14,9 @@ $node = 'C:\Users\Administrator\.dsh\dsh-runtimes\dsh-primary-runtime\dependenci
 $pnpm = 'C:\Users\Administrator\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\bin\pnpm.mjs'
 
 function Set-Step([string]$step, [string]$result = '') {
-  $state | Add-Member -NotePropertyName step -NotePropertyValue $step -Force
-  if ($result -ne '') { $state | Add-Member -NotePropertyName result -NotePropertyValue $result -Force }
+  # 有序字典不能用 Add-Member 改值，必须按 key 赋值
+  $state['step'] = $step
+  if ($result -ne '') { $state['result'] = $result }
   $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $stateFile -Encoding UTF8
 }
 
@@ -46,9 +47,16 @@ $new = [regex]::Replace($text, 'hive-bot\.git#[0-9a-f]{7,40}', ('hive-bot.git#' 
 Set-Content -LiteralPath $profilePkg -Value $new -Encoding UTF8
 Set-Step 'pin'
 
-# 4) 安装
+# 4) 安装（失败就回退 pin 并重装，绝不停在“pin 已换、包没装”的状态）
 & $node $pnpm -C $Profile install --config.confirmModulesPurge=false *> $null
-if ($LASTEXITCODE -ne 0) { throw "pnpm install 失败（$LASTEXITCODE）" }
+if ($LASTEXITCODE -ne 0) {
+  $text2 = Get-Content -Raw $profilePkg
+  $back = [regex]::Replace($text2, 'hive-bot\.git#[0-9a-f]{7,40}', ('hive-bot.git#' + $from))
+  Set-Content -LiteralPath $profilePkg -Value $back -Encoding UTF8
+  & $node $pnpm -C $Profile install --config.confirmModulesPurge=false *> $null
+  Set-Step 'install' 'rolled-back'
+  throw "pnpm install 失败（$LASTEXITCODE），已回退到 $from"
+}
 Set-Step 'install'
 
 # 5) 自检（端口无关，verify-install 允许不带端口时跳过 HTTP 两项）
@@ -58,10 +66,19 @@ Set-Step 'verify'
 
 # 6) 交给体检脚本（脱离本进程重启并检查；失败自动回滚）
 Set-Step 'restarting'
-$args = "-NoProfile -ExecutionPolicy Bypass -File `"$Repo\tools\upgrade-health.ps1`" -ExpectBots $botsBefore -ExpectGroups $groupsBefore -From $from -To $To -Repo `"$Repo`" -Profile `"$Profile`" -HiveHome `"$HiveHome`""
-$task = 'HiveUpgrade'
-schtasks /Delete /TN $task /F 2>&1 | Out-Null
-$tr = 'cmd /c timeout /t 15 /nobreak >nul & taskkill /IM "DeepSeek Harness.exe" /F & timeout /t 4 /nobreak >nul & start "" "D:\deepseek\DeepSeek Harness.exe" & powershell.exe ' + $args
-schtasks /Create /TN $task /TR $tr /SC ONCE /ST 23:59 /F | Out-Null
-schtasks /Run /TN $task | Out-Null
-"UPGRADE_SCHEDULED from=$from to=$To"
+# 计划任务的命令行有 261 字符上限：写一个短脚本，让它自己去带参数调体检
+$runner = Join-Path $Repo 'tools\_upgrade-run.ps1'
+$runnerBody = @"
+`$ErrorActionPreference = 'Continue'
+Start-Sleep -Seconds 15
+taskkill /IM "DeepSeek Harness.exe" /F 2>&1 | Out-Null
+Start-Sleep -Seconds 4
+Start-Process 'D:\deepseek\DeepSeek Harness.exe'
+Start-Sleep -Seconds 2
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File '$Repo\tools\upgrade-health.ps1' -ExpectBots $botsBefore -ExpectGroups $groupsBefore -From '$from' -To '$To' -Repo '$Repo' -Profile '$Profile' -HiveHome '$HiveHome'
+"@
+Set-Content -LiteralPath $runner -Value $runnerBody -Encoding UTF8
+schtasks /Delete /TN 'HiveUpgrade' /F 2>&1 | Out-Null
+schtasks /Create /TN 'HiveUpgrade' /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $runner" /SC ONCE /ST 23:59 /F | Out-Null
+schtasks /Run /TN 'HiveUpgrade' | Out-Null
+"UPGRADE_SCHEDULED from=$from to=$To runner=$runner"
