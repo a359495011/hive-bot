@@ -345,7 +345,10 @@
 <button class="hall-fab" id="hallFab" type="button" onclick="window.__openHall && window.__openHall()">大厅</button>
 <div class="hall" id="hall">
   <div class="hall-top">
-    <div><span class="hall-title">角色大厅</span><span class="hall-sub">点一个角色进入对话</span></div>
+    <div><span class="hall-title">角色大厅</span><span class="hall-sub">点一个进入对话</span></div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button class="ghost-btn" type="button" id="tabGroups" onclick="window.__hallTab('groups')">群</button>
+      <button class="ghost-btn" type="button" id="tabBots" onclick="window.__hallTab('bots')">角色</button>
     <button class="ghost-btn" type="button" onclick="document.getElementById('hall').classList.remove('on')">返回聊天</button>
   </div>
   <div class="hall-grid" id="hallGrid"></div>
@@ -425,6 +428,46 @@
   }
 
 
+
+  async function paintBots() {
+    var grid = document.getElementById('hallGrid')
+    if (!grid) return
+    grid.innerHTML = '<div style="color:#8a8578">加载中…</div>'
+    try {
+      var r = await fetch('/hive/status', { headers: { accept: 'application/json' } })
+      var d = await r.json()
+      var bots = Array.isArray(d.bots) ? d.bots : []
+      grid.innerHTML = ''
+      bots.forEach(function (b) {
+        var card = document.createElement('div')
+        card.className = 'hall-card'
+        card.onclick = function () { openDm(b.name) }
+        var av = document.createElement('div')
+        av.className = 'avatar'
+        av.style.cssText = 'width:56px;height:56px;border-radius:16px;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;background:#eaf3fb;color:#2f6f9f;font-size:22px'
+        av.textContent = (b.avatar || b.name || '?').slice(0, 2)
+        card.appendChild(av)
+        var nm = document.createElement('div'); nm.className = 'hall-name'; nm.textContent = b.name; card.appendChild(nm)
+        var tg = document.createElement('div'); tg.className = 'hall-tag'; tg.textContent = '私聊 · ' + (b.status || ''); card.appendChild(tg)
+        grid.appendChild(card)
+      })
+      if (bots.length === 0) grid.innerHTML = '<div style="color:#8a8578">还没有角色</div>'
+    } catch (e) { grid.textContent = '读取失败：' + e.message }
+  }
+  async function openDm(name) {
+    try {
+      var r = await fetch('/hive/dm/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bot: name }) })
+      var d = await r.json()
+      if (!d.ok) { alert(d.message || '打不开私聊'); return }
+      await loadGroups()
+      select(d.group.id)
+      closeHall()
+    } catch (e) { alert('打不开私聊：' + e.message) }
+  }
+  window.__hallTab = function (kind) {
+    if (kind === 'bots') { paintBots(); return }
+    paintHall()
+  }
   function paintHall() {
     var grid = document.getElementById('hallGrid')
     if (!grid) return
