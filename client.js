@@ -179,7 +179,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'hy-root' }, [
         h('header', { key: 'top', className: 'hy-top' }, [
           h('div', { key: 'brand', className: 'hy-brand' }, [
-            h('img', { key: 'logo', className: 'hy-logo', src: '/hive/assets/avatar-whale-final.png', alt: '合衍 Bot', style: { width: '40px', height: '40px', borderRadius: '10px' } }),
+            h('img', { key: 'logo', className: 'hy-logo', src: '/hive/assets/avatar-whale-final.png', alt: 'HiveBot', style: { width: '40px', height: '40px', borderRadius: '10px' } }),
             h('div', { key: 'txt' }, [
               h('h1', { key: 'h' }, '合衍智能 · HiveBot 底座'),
               h('p', { key: 'p' }, '开源工蜂版 · 没有预装业务包，没有客户数据'),
@@ -207,7 +207,7 @@ window.__ModuleLoader__.load({
       return h('iframe', {
         key: 'hive-frame',
         src: '/hive/ui',
-        title: '合衍 Bot',
+        title: 'HiveBot',
         style: { width: '100%', height: '100%', minHeight: '620px', border: '0', display: 'block' },
       })
     }
@@ -229,7 +229,7 @@ window.__ModuleLoader__.load({
           h('div', { key: 'brand', className: 'hy-brand' }, [
             h('div', { key: 'logo', className: 'hy-logo' }, '🐝'),
             h('div', { key: 'txt' }, [
-              h('h1', { key: 'h' }, '合衍 Bot · 调度台'),
+              h('h1', { key: 'h' }, 'HiveBot · 调度台'),
               h('p', { key: 'p' }, '主脑 / 团队 / 队列 / 工作流，一处总览'),
             ]),
           ]),
@@ -431,7 +431,7 @@ window.__ModuleLoader__.load({
           if (document.getElementById('hive-switch-btn')) return
           const btn = document.createElement('div')
           btn.id = 'hive-switch-btn'
-          btn.innerHTML = '<span style="font-size:15px">🐳</span><span>合衍 Bot 工作台</span>'
+          btn.innerHTML = '<span style="font-size:15px">🐳</span><span>HiveBot 工作台</span>'
           btn.setAttribute('role', 'button')
           btn.style.cssText = 'position:fixed;left:12px;bottom:78px;z-index:9998;clip-path:none;-webkit-clip-path:none;display:flex;align-items:center;gap:8px;width:212px;padding:9px 12px;border:1px solid #e6e1d6;background:#fff;border-radius:12px;cursor:pointer;font-size:13px;color:#2b2a26;box-shadow:0 4px 14px rgba(0,0,0,.06);text-align:left'
           btn.onmouseenter = () => { btn.style.background = '#f7f5ef' }
