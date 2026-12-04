@@ -141,7 +141,11 @@ export function apply(ctx, config = {}) {
     agingMs: config.agingStepMs,
     allowPriorityInversion: config.allowPriorityInversion,
     onGroupReply: payload => {
-      try { groupService?.recordReply(payload) } catch (error) { log.warn('群回复回填异常：%s', String(error?.message ?? error)) }
+      try {
+        const text = String(payload?.reply ?? '')
+        audit.write({ kind: 'group-reply', message: `task=${String(payload?.task?.id ?? '?')} group=${String(payload?.task?.groupId ?? '?')} len=${text.length} head=${text.slice(0, 30)}`, hint: '' })
+        groupService?.recordReply(payload)
+      } catch (error) { log.warn('群回复回填异常：%s', String(error?.message ?? error)) }
     },
   }, log)
   /** 群路由要等 waits 构造完才能建边，所以用延迟引用。 */
