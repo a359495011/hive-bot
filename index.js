@@ -10,7 +10,7 @@
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import z from '@deepseek-ai/schemastery'
@@ -913,6 +913,19 @@ export function apply(ctx, config = {}) {
               if (url.pathname === '/hive/market') return panelReply(res, 200, marketPayload())
               if (url.pathname === '/hive/shell/state') return panelReply(res, 200, shellState())
               // 极简创世界面：群列表 / 群历史 / 页面本体
+              if (url.pathname === '/hive/debug/dom') {
+                try {
+                  if (method === 'POST') {
+                    const body = await readJsonBody(req)
+                    const line = JSON.stringify({ at: new Date().toISOString(), ...body }) + '\n'
+                    appendFileSync(join(hiveHome, 'dom-probe.jsonl'), line, 'utf8')
+                    return panelReply(res, 200, { ok: true })
+                  }
+                  return panelReply(res, 200, { ok: true })
+                } catch (error) {
+                  return panelReply(res, 500, { ok: false, message: String(error?.message ?? error) })
+                }
+              }
               if (url.pathname === '/hive/workflows') {
                 return panelReply(res, 200, { ok: true, runs: workflows.list(20) })
               }

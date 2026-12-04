@@ -461,6 +461,30 @@ window.__ModuleLoader__.load({
         document.addEventListener('DOMContentLoaded', hidePanelTitle)
         setInterval(hidePanelTitle, 1500)
 
+        // DOM 探针：把左栏候选结构回报一次，便于精确定位注入点
+        const probeDom = () => {
+          try {
+            const pick = node => ({
+              tag: node.tagName,
+              cls: String(node.className || '').slice(0, 80),
+              kids: node.children.length,
+              text: String(node.textContent || '').slice(0, 40),
+              w: Math.round(node.getBoundingClientRect().width),
+            })
+            const roots = [...document.body.children].map(pick)
+            const hits = [...document.querySelectorAll('*')]
+              .filter(node => /工作区|会话|插件|自动化任务/.test(String(node.textContent || '')) && node.children.length > 0)
+              .slice(0, 12)
+              .map(node => ({ ...pick(node), parent: node.parentElement ? pick(node.parentElement) : null }))
+            fetch('/hive/debug/dom', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ roots, hits }),
+            }).catch(() => {})
+          } catch { /* 探针失败不影响功能 */ }
+        }
+        setTimeout(probeDom, 3000)
+
         // 左栏注入：把鱼鱼那种「团队列表」放进来（先做骨架，点团队切到面板）
         const paintSidebarTeams = async () => {
           try {
