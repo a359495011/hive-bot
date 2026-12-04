@@ -1228,6 +1228,73 @@ export function apply(ctx, config = {}) {
   }
   const canWriteTeamMemory = caller => caller === undefined || ['合衍主脑', '工蜂'].includes(caller.name)
 
+  // hive_cli：给团队装“手”。整段 try/catch —— 注册失败绝不能带崩其他工具。
+  try {
+    ctx.tools.register(defineTool({
+      name: 'hive_cli',
+      description: '调用外部命令行工具（第一版只支持 douyin，只读动作）。reason 必填并写审计；未注册的工具/动作一律拒绝。args 传 JSON 字符串。',
+      parameters: {
+        tool: { type: 'string', required: true, description: '工具名，目前只支持 douyin' },
+        action: { type: 'string', required: true, description: '只读动作：video.list / video.text / user.favorites / auth.status' },
+        args: { type: 'string', description: '参数 JSON 字符串，例如 {"count":5}' },
+        reason: { type: 'string', required: true, description: '为什么要执行（写进审计）' },
+      },
+      output: {
+        schema: {
+          type: 'object',
+          additionalProperties: true,
+          properties: {
+            ok: { type: 'boolean', required: true },
+            data: { type: 'string' },
+            message: { type: 'string' },
+          },
+        },
+        render: textRender,
+      },
+      async execute(args) {
+        const tool = String(args?.tool ?? '').trim()
+        const action = String(args?.action ?? '').trim()
+        const reason = String(args?.reason ?? '').trim()
+        if (reason === '') return { ok: false, message: 'reason 必填：没有理由的调用不允许执行' }
+        const TOOLS = {
+          douyin: {
+            exe: join(process.env.LOCALAPPDATA ?? '', 'douyin-open-cli', 'bin', 'douyin-open-cli.exe'),
+            actions: {
+              'video.list': ['video', 'list'],
+              'video.text': ['video', 'text'],
+              'user.favorites': ['user', 'favorites'],
+              'auth.status': ['auth', 'status'],
+            },
+          },
+        }
+        const spec = TOOLS[tool]
+        if (spec === undefined) return { ok: false, message: `工具不在白名单：${tool}` }
+        const argv = spec.actions[action]
+        if (argv === undefined) return { ok: false, message: `动作不在白名单（只允许只读）：${action}` }
+        if (!existsSync(spec.exe)) return { ok: false, message: `工具未安装：${spec.exe}` }
+        let parsedArgs = {}
+        try { parsedArgs = args?.args ? JSON.parse(String(args.args)) : {} } catch { return { ok: false, message: 'args 不是合法 JSON' } }
+        const extra = []
+        if (parsedArgs.count !== undefined) extra.push('--count', String(Number(parsedArgs.count) || 5))
+        if (parsedArgs.cursor !== undefined) extra.push('--cursor', String(parsedArgs.cursor))
+        audit.write({ kind: 'cli-call', message: `${tool}.${action} reason=${reason}`, hint: '' })
+        try {
+          const out = await new Promise((resolve, reject) => {
+            execFile(spec.exe, [...argv, ...extra], { timeout: 30000, windowsHide: true }, (error, stdout, stderr) => {
+              if (error && String(stdout) === '') reject(new Error(String(stderr || error.message).slice(0, 300)))
+              else resolve(String(stdout))
+            })
+          })
+          return { ok: true, data: out.slice(0, 8000) }
+        } catch (error) {
+          return { ok: false, message: String(error?.message ?? error).slice(0, 300) }
+        }
+      },
+    }))
+  } catch (error) {
+    log.warn('hive_cli 注册失败（不影响其他工具）：%s', String(error?.message ?? error))
+  }
+
   ctx.tools.register(defineTool({
     name: 'hive_team_add',
     description: '给团队加一个岗位（主管用）。受 12 人上限约束；加完记得在群里说明谁加入了、负责什么。',
