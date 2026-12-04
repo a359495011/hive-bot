@@ -939,6 +939,15 @@ export function apply(ctx, config = {}) {
               if (url.pathname === '/hive/secrets') {
                 return panelReply(res, 200, { ok: true, secrets: secrets.list() })
               }
+              if (url.pathname === '/hive/workbench') {
+                try {
+                  const page = readFileSync(join(pluginRoot, 'workbench.html'))
+                  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+                  return res.end(page)
+                } catch (error) {
+                  return panelReply(res, 500, { ok: false, message: `工作台文件读不到：${String(error?.message ?? error)}` })
+                }
+              }
               if (url.pathname === '/hive/ui') {
                 try {
                   const page = readFileSync(join(pluginRoot, 'ui.html'))
