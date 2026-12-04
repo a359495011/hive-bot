@@ -452,10 +452,7 @@ window.__ModuleLoader__.load({
             box.style.cssText = 'padding:10px 8px;font-size:13px;height:100%;overflow:auto'
             box.addEventListener('click', event => {
               if (event.target.closest('[data-exit]')) { void applyViewMode('dsh'); return }
-              const row = event.target.closest('[data-team]')
-              if (!row) return
-              try { ctx.layout.selectPanel('hive') } catch { /* 面板未就绪 */ }
-              updateSwitchButton()
+              // 只换左栏：点团队不切主区域
             })
           }
           box.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin:2px 4px 10px">'
@@ -492,11 +489,10 @@ window.__ModuleLoader__.load({
                 if (box.parentElement !== host) host.appendChild(box)
               }
             } catch { /* 左栏结构不符就算了 */ }
-            if (selectPanel) { try { ctx.layout.selectPanel('hive') } catch { /* 面板未就绪 */ } }
+            // 只换左栏：不切主区域，DSH 聊天保持原样
           } else {
             document.getElementById('hive-side-teams')?.remove()
             if (col) restoreHostSidebar(col)
-            if (selectPanel) { try { ctx.layout.selectPanel(null) } catch { /* 面板未就绪 */ } }
           }
           updateSwitchButton()
         }
