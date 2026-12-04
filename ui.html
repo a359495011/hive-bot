@@ -235,6 +235,21 @@
     main{padding:12px;gap:12px}
     .msg{max-width:88%}
   }
+
+  .hall { position: fixed; inset: 0; z-index: 70; background: #f7f5ef; overflow: auto; padding: 26px 28px; display: none; }
+  .hall.on { display: block; }
+  .hall-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .hall-title { font-size: 20px; font-weight: 700; letter-spacing: .5px; }
+  .hall-sub { color: #8a8578; font-size: 12px; margin-left: 8px; font-weight: 400; }
+  .hall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+  .hall-card { background: #fff; border: 1px solid #ece8dd; border-radius: 16px; padding: 18px 16px; text-align: center; cursor: pointer; transition: transform .15s, box-shadow .15s, border-color .15s; }
+  .hall-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(31,35,41,.10); border-color: #ffd08a; }
+  .hall-card .avatar { margin: 0 auto 10px; }
+  .hall-name { font-weight: 600; font-size: 14px; color: #2b2a26; }
+  .hall-tag { font-size: 12px; color: #8a8578; margin-top: 4px; }
+  .hall-fab { position: fixed; left: 18px; bottom: 18px; z-index: 60; border: none; border-radius: 999px; padding: 9px 16px; background: #2b2a26; color: #fff; font-size: 13px; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+  @media (max-width: 640px) { .hall-grid { grid-template-columns: 1fr; } }
+
 </style>
 </head>
 <body>
@@ -325,6 +340,16 @@
   </div>
 </div>
 
+
+<button class="hall-fab" id="hallFab" type="button" onclick="window.__openHall && window.__openHall()">大厅</button>
+<div class="hall" id="hall">
+  <div class="hall-top">
+    <div><span class="hall-title">角色大厅</span><span class="hall-sub">点一个角色进入对话</span></div>
+    <button class="ghost-btn" type="button" onclick="document.getElementById('hall').classList.remove('on')">返回聊天</button>
+  </div>
+  <div class="hall-grid" id="hallGrid"></div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -382,6 +407,30 @@
     el.textContent = avText(item)
     return el
   }
+
+
+  function paintHall() {
+    var grid = document.getElementById('hallGrid')
+    if (!grid) return
+    grid.innerHTML = ''
+    state.groups.forEach(function (g) {
+      var card = document.createElement('div')
+      card.className = 'hall-card'
+      card.onclick = function () { select(g.id); closeHall() }
+      card.appendChild(makeAvatar(g))
+      var nm = document.createElement('div')
+      nm.className = 'hall-name'; nm.textContent = g.name
+      card.appendChild(nm)
+      var tg = document.createElement('div')
+      tg.className = 'hall-tag'
+      tg.textContent = (g.tagline || '协作中') + ' · ' + ((g.members || []).length) + ' 人'
+      card.appendChild(tg)
+      grid.appendChild(card)
+    })
+  }
+  function openHall() { var h = document.getElementById('hall'); if (!h) return; paintHall(); h.classList.add('on') }
+  function closeHall() { var h = document.getElementById('hall'); if (h) h.classList.remove('on') }
+  window.__openHall = openHall
 
   function renderCards() {
     elCount.textContent = String(state.groups.length)
@@ -567,6 +616,7 @@
   }
 
   function select(id) {
+    closeHall()
     state.current = id
     try { localStorage.setItem('hive.current', id) } catch (e) {}
     renderCards(); renderHead(); renderLog()
@@ -785,6 +835,7 @@
   } catch (e) { /* 老浏览器忽略 */ }
   state.timer = setInterval(tick, 3000)
 })()
+  setTimeout(function () { if (state.groups.length > 0) openHall() }, 1200)
 </script>
 </body>
 </html>
