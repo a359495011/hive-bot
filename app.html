@@ -24,6 +24,8 @@
   .avs{display:flex}
   .avs span{width:18px;height:18px;border-radius:6px;background:#e6eef6;color:#356a94;font-size:10px;display:flex;align-items:center;justify-content:center;margin-left:-4px;border:1px solid #faf8f3}
   .avs span:first-child{margin-left:0}
+  .sidefoot{display:flex;gap:10px;padding:10px 14px;border-top:1px solid var(--line)}
+  .sidefoot .ic{width:30px;height:30px;border-radius:50%;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:14px;color:#5f5c54;cursor:pointer}
   .mem{display:flex;align-items:center;gap:8px;padding:5px 8px 5px 26px;border-radius:8px;cursor:pointer}
   .mem:hover{background:#f1eee6}
   .mem .av{width:26px;height:26px;border-radius:8px;background:#eef4fa;color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:12px}
@@ -57,6 +59,10 @@
       <div class="r">总协调主管</div>
     </div>
     <div class="list" id="list"><div class="sect">加载中…</div></div>
+    <div class="sidefoot">
+      <span class="ic" title="AI团队编制">🗂</span>
+      <span class="ic" title="设置">⚙</span>
+    </div>
   </aside>
   <main class="main">
     <div class="mhead"><b id="title">选一个团队</b><span class="tag" id="count"></span></div>
