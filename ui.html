@@ -265,7 +265,7 @@
 <header class="topbar">
   <div class="brand">
     <div class="logo">🐝</div>
-    <div><b>HiveBot</b><small>自研实现 · 底座可控</small></div>
+    <div><b>HiveBot</b><small>你的团队 · 数据不出本机</small></div>
   </div>
   <div class="top-right">
     <span class="pill"><i class="dot" id="health"></i><span id="meta">连接中…</span></span>
@@ -488,7 +488,7 @@
   }
   window.__hallTab = function (kind) {
     var t = document.querySelector('.hall-sub')
-    if (kind === 'bots') { if (t) t.textContent = '点一个角色进私聊'; paintBots(); return }
+    if (kind === 'bots') { if (t) t.textContent = '点一个组进私聊'; paintBots(); return }
     if (t) t.textContent = '点一个群进群聊'; paintHall()
   }
   function paintHall() {
@@ -608,7 +608,7 @@
         '</svg>' +
       '</div>' +
       '<h2>从一句话开始</h2>' +
-      '<p>选左边一个角色开始聊，<br>或在下面输入 <kbd>建一个文案群</kbd> 造一个新角色。</p>'
+      '<p>选左边一个组开始聊，<br>或在下面输入 <kbd>建一个文案群</kbd> 造一个新角色。</p>'
     return hero
   }
 
@@ -714,7 +714,7 @@
     return api('/hive/groups').then(function (json) {
       state.groups = json.groups || []
       elHealth.style.background = '#22c55e'
-      elMeta.textContent = state.groups.length + ' 个角色 · ' + timeText(Date.now())
+      elMeta.textContent = state.groups.length + ' 个组 · ' + timeText(Date.now())
       if (state.current && !state.groups.some(function (g) { return g.id === state.current })) state.current = null
       if (!state.current && state.groups.length > 0) {
         var saved = null
@@ -777,7 +777,7 @@
     state.busy = true; elSend.disabled = true; elInput.value = ''; showErr('')
     var task = looksLikeCreate(text)
       ? createGroup(text)
-      : (state.current ? postMessage(text) : Promise.reject(new Error('先选一个角色，或输入「建一个XX群」')))
+      : (state.current ? postMessage(text) : Promise.reject(new Error('先选一个组，或输入「建一个XX群」')))
     task.catch(function (err) { showErr(err.message) })
       .then(function () { state.busy = false; elSend.disabled = false; elInput.focus() })
   }
@@ -862,7 +862,7 @@
       if (entries.length === 0) {
         var empty = document.createElement('div')
         empty.className = 'mem-empty'
-        empty.textContent = memState.scope === 'team' ? '团队还没有记忆。' : '这个角色还没有记忆。'
+        empty.textContent = memState.scope === 'team' ? '团队还没有记忆。' : '这个组还没有记忆。'
         memList.appendChild(empty)
         return
       }
