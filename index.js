@@ -894,7 +894,9 @@ export function apply(ctx, config = {}) {
                     return panelReply(res, 400, { ok: false, message: String(error?.message ?? error) })
                   }
                 }
-                if (!tokenMatches(req.headers['x-hive-token'] ?? '')) {
+                // 探针是只读调试口：不需要面板 token（只写本机一个文件）
+                if (!String(req.url ?? '').includes('/hive/debug/dom')
+                  && !tokenMatches(req.headers['x-hive-token'] ?? '')) {
                   return panelReply(res, 403, { ok: false, code: ErrorCode.PANEL_FORBIDDEN, message: '面板 token 不对', hint: `读 ${panelTokenFile}` })
                 }
                 const body = await readJsonBody(req)
