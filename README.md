@@ -1,7 +1,14 @@
-# Hive · 蜂巢
+# HiveBot
 
-在 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）上**原生**运行的长驻 Bot 团队。
-不做又一个全能平台，只做一件事：让一组有身份、有记忆的 Bot 常驻，人和它们、它们彼此之间能一直聊下去。
+一个人，带一支 AI 团队。装在 DeepSeek Harness 上，**数据不出本机**。
+
+- **建团队**：说一句「建一个文案组」，自动长出 7 个岗位（主管/选题/文案/剪辑/分发/质检/合规）
+- **派活**：群里 @ 谁，谁接；私聊也行
+- **看状态**：左栏四块（待投/在跑/卡住/完成），谁在跑一眼看到
+- **审过**：写的人不自审，质检与合规独立一道
+- **落盘**：全程本机，不上传任何内容
+
+> 当前版本 **0.3.0**，接口未冻结；用在正式业务前请先跑一遍 `node tools/ci.mjs` 与安装自检。
 
 代码全部原创，Apache-2.0，著作权归本项目作者（见 [NOTICE](NOTICE)）。
 
@@ -11,7 +18,7 @@
 |---|---|
 | 自检 / 审计 | `hive_hello`、`hive_diag`、`hive_audit`、`hive_alerts`、`hive_guard_status` |
 | Bot | `hive_bot_create/list/update/remove/set_online` |
-| 消息 | `hive_send`、`hive_message`（Bot 间转派）、`hive_queue_status` |
+| 消息 | `hive_send`、`hive_group_post`、`hive_queue_status` |
 | 群聊 | `hive_group_create/list/post/log` |
 | 工作流 | `hive_workflow_validate/create/run/status/list/approve/cancel` |
 | 复盘 | `hive_run_report`（一单收尾自动落 Markdown）、`hive_knowledge_*` |
