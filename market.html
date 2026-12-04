@@ -47,6 +47,26 @@ async function load() {
     document.getElementById('list').textContent = '读取失败：' + e.message
   }
 }
+async function installPack(id, btn) {
+  const box = btn.parentNode.querySelector('.msg')
+  if (!id) { box.textContent = '这个包没有 id'; return }
+  btn.disabled = true
+  box.textContent = '安装中…'
+  try {
+    const d = await fetch('/hive/market/install', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id }),
+    }).then(r => r.json())
+    box.textContent = d.ok
+      ? ('装好了：+' + (d.createdBots ?? 0) + ' 个岗位 / +' + (d.createdGroups ?? 0) + ' 个群')
+      : ('失败：' + (d.message || d.errors || '未知'))
+  } catch (e) {
+    box.textContent = '失败：' + e.message
+  } finally {
+    btn.disabled = false
+  }
+}
 load()
 </script>
 </body></html>
