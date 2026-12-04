@@ -112,8 +112,8 @@ async function main() {
 
     const waiting = runs.filter(r => r.status === 'running' || r.status === 'awaiting')
     $('todoCount').textContent = waiting.length
-    $('todos').innerHTML = waiting.map(r =>
-      '<div class="item"><span>' + r.name + '</span><button class="chip run" style="cursor:pointer">去处理</button></div>'
+    $('todos').innerHTML = waiting.map((r, i) =>
+      '<div class="item"><span>' + (r.name || r.runId) + '</span><button class="chip run" style="cursor:pointer" onclick="openRun(\'' + (r.runId || r.id || '') + '\',' + i + ')">去处理</button></div>'
     ).join('') || '<div class="muted">没有待办</div>'
   } catch (e) {
     $('flows').textContent = '读取失败：' + e.message

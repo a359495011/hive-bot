@@ -902,6 +902,16 @@ export function apply(ctx, config = {}) {
               if (url.pathname === '/hive/market') return panelReply(res, 200, marketPayload())
               if (url.pathname === '/hive/shell/state') return panelReply(res, 200, shellState())
               // 极简创世界面：群列表 / 群历史 / 页面本体
+              if (url.pathname === '/hive/workflows') {
+                return panelReply(res, 200, { ok: true, runs: workflows.list(20) })
+              }
+              if (url.pathname === '/hive/workflows/detail') {
+                const runId = url.searchParams.get('runId') ?? ''
+                if (runId === '') return panelReply(res, 400, { ok: false, message: '缺 runId' })
+                const detail = workflows.status(runId)
+                if (detail === undefined || detail === null) return panelReply(res, 404, { ok: false, message: '没有这个运行' })
+                return panelReply(res, 200, { ok: true, run: detail })
+              }
               if (url.pathname === '/hive/groups') {
                 const wantDm = url.searchParams.get('kind') === 'dm'
                 const raw = groups.list().filter(group => (wantDm ? group.kind === 'dm' : group.kind !== 'dm'))
