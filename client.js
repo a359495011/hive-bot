@@ -535,6 +535,10 @@ window.__ModuleLoader__.load({
         setTimeout(() => {
           try {
             const entries = ctx.slots.entries?.('sidebar.workspaces') ?? []
+            const detail = entries.map(e => {
+              const keys = e && typeof e === 'object' ? Object.keys(e).join(',') : String(e)
+              return String(e?.id ?? e?.key ?? '?') + '[' + keys + ']'
+            }).join(' || ').slice(0, 500)
             const payload = encodeURIComponent(JSON.stringify({
               probe: 'slots',
               entries: detail,
