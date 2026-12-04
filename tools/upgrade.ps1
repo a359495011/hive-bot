@@ -32,6 +32,15 @@ if ($free -and $free -lt 200MB) { throw "磁盘不足 200MB（剩余 $free）" }
 $state = [ordered]@{ from = $from; to = $To; step = 'preflight'; startedAt = (Get-Date).ToString('o'); result = ''; error = '' }
 Set-Step 'preflight'
 
+# 0) 先探网：不通就退出，绝不动 pin
+Push-Location $Repo
+try { $probe = & git ls-remote --heads origin 2>&1 | Out-String } finally { Pop-Location }
+if ($LASTEXITCODE -ne 0) {
+  Set-Step 'preflight' 'net-down'
+  "NET_DOWN 未做任何更改：$($probe.Trim())"
+  exit 2
+}
+
 # 2) 备份
 $backup = Join-Path $HiveHome ("bots.json.bak-upgrade-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 Copy-Item (Join-Path $HiveHome 'bots.json') $backup
@@ -71,12 +80,15 @@ Set-Step 'restarting'
 $runner = Join-Path $Repo 'tools\_upgrade-run.ps1'
 $runnerBody = @"
 `$ErrorActionPreference = 'Continue'
+`$log = '$Repo\tools\_upgrade-run.log'
+"`$(Get-Date -Format o) runner start" | Add-Content -LiteralPath `$log -Encoding UTF8
 Start-Sleep -Seconds 15
 taskkill /IM "DeepSeek Harness.exe" /F 2>&1 | Out-Null
 Start-Sleep -Seconds 4
 Start-Process 'D:\deepseek\DeepSeek Harness.exe'
 Start-Sleep -Seconds 2
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File '$Repo\tools\upgrade-health.ps1' -ExpectBots $botsBefore -ExpectGroups $groupsBefore -From '$from' -To '$To' -Repo '$Repo' -Profile '$Profile' -HiveHome '$HiveHome'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File '$Repo\tools\upgrade-health.ps1' -ExpectBots $botsBefore -ExpectGroups $groupsBefore -From '$from' -To '$To' -Repo '$Repo' -Profile '$Profile' -HiveHome '$HiveHome' *>> `$log
+"`$(Get-Date -Format o) health exit=`$LASTEXITCODE" | Add-Content -LiteralPath `$log -Encoding UTF8
 "@
 Set-Content -LiteralPath $runner -Value $runnerBody -Encoding UTF8
 schtasks /Delete /TN 'HiveUpgrade' /F 2>&1 | Out-Null
