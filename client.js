@@ -240,7 +240,14 @@ window.__ModuleLoader__.load({
         h('div', { key: 'body', className: 'hq-body' }, [
           h('aside', { key: 'team', className: 'hq-panel team' }, [
             h('div', { key: 'h', className: 'hq-panel-head' }, [h('b', { key: 'b' }, '团队'), h('span', { key: 's' }, `${bots.length}`)]),
-            h('div', { key: 'list', className: 'hq-list' }, bots.map(bot => h('div', { key: bot.name, className: 'hq-row' }, [
+            h('div', { key: 'list', className: 'hq-list' }, bots.map(bot => h('div', {
+              key: bot.name,
+              className: 'hq-row',
+              onClick: () => {
+                const box = document.querySelector('.hy-input textarea')
+                if (box) { box.value = '@' + bot.name + ' '; box.focus() }
+              },
+            }, [
               h('span', { key: 'd', className: `hq-sdot ${String(bot.status || '')}` }),
               h('span', { key: 'n', className: 'n' }, bot.name),
               h('span', { key: 's', className: 's' }, String(bot.status || '')),
