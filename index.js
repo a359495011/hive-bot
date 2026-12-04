@@ -760,6 +760,20 @@ export function apply(ctx, config = {}) {
                   })
                 }
                 // V2 本地市场安装口：只回环；不带面板 token，供 Web UI 直接点安装。
+                if (url.pathname === '/hive/secrets/add') {
+                  const body = await readJsonBody(req)
+                  const saved = secrets.add({
+                    name: body?.name, value: body?.value,
+                    scope: Array.isArray(body?.scope) ? body.scope : [],
+                    by: '面板',
+                  })
+                  return panelReply(res, 200, { ok: true, secret: saved })
+                }
+                if (url.pathname === '/hive/secrets/remove') {
+                  const body = await readJsonBody(req)
+                  const removed = secrets.remove(body?.name)
+                  return panelReply(res, 200, { ok: true, removed })
+                }
                 if (url.pathname === '/hive/market/install') {
                   const body = await readJsonBody(req)
                   const result = await marketInstall(body?.id)
@@ -896,6 +910,9 @@ export function apply(ctx, config = {}) {
                 } catch {
                   return panelReply(res, 404, { ok: false, message: '资源不存在' })
                 }
+              }
+              if (url.pathname === '/hive/secrets') {
+                return panelReply(res, 200, { ok: true, secrets: secrets.list() })
               }
               if (url.pathname === '/hive/ui') {
                 try {
