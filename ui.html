@@ -270,6 +270,13 @@
   .member-row .who b { font-size:13px; font-weight:600; display:block; }
   .member-row .who span { font-size:11px; color:#8a8578; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .member-row .st { width:7px; height:7px; border-radius:50%; flex:0 0 auto; }
+  .chief { display:flex; align-items:center; gap:10px; padding:4px 4px 10px; }
+  .chief img { width:44px; height:44px; border-radius:14px; object-fit:cover; }
+  .chief .meta { flex:1; min-width:0; }
+  .chief .meta b { display:block; font-size:15px; }
+  .chief .meta span { display:inline-block; margin-top:2px; font-size:11px; color:#6f6b60; background:#e9e5d9; padding:1px 8px; border-radius:999px; }
+  .chief button { border:1px solid #e6e1d6; background:#fff; border-radius:10px; width:30px; height:30px; font-size:16px; cursor:pointer; }
+  .member-row .diamond { width:7px; height:7px; background:#ff7a3d; transform:rotate(45deg); flex:0 0 auto; margin-left:4px; }
 </style>
 </head>
 <body>
@@ -286,7 +293,14 @@
 
 <main>
   <aside>
-    <div class="aside-head"><b>团队</b><span id="count">0</span><button id="newTeamBtn" type="button" title="新建团队" style="margin-left:auto;border:1px solid #e6e1d6;background:#fff;border-radius:8px;padding:2px 8px;font-size:12px;cursor:pointer">+ 新建</button></div>
+    <div class="aside-head" style="display:block;padding:8px 8px 0">
+      <div class="chief">
+        <img src="/hive/assets/avatar-whale-final.png" alt="HiveBot">
+        <div class="meta"><b>HiveBot</b><span>总协调主管</span></div>
+        <button id="newTeamBtn" title="新建团队">＋</button>
+      </div>
+      <span id="count" style="display:none">0</span>
+    </div>
     <div class="cards" id="cards"></div>
   </aside>
 
@@ -568,7 +582,13 @@
         st.className = 'st'
         var status = b.status || 'idle'
         st.style.background = status === 'running' ? '#3aa675' : status === 'cold' ? '#c9c4b6' : '#a9c7e2'
-        row.appendChild(mini); row.appendChild(who); row.appendChild(st)
+        row.appendChild(mini); row.appendChild(who)
+        if (b.pending > 0 || status === 'running') {
+          var dia = document.createElement('span')
+          dia.className = 'diamond'
+          row.appendChild(dia)
+        }
+        row.appendChild(st)
         elCards.appendChild(row)
       })
     })
