@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HiveBot · 工作台</title>
+<style>
+  :root { --bg:#141416; --panel:#1c1c1f; --line:#2a2a2e; --text:#e9e7e2; --dim:#8f8c86; --hot:#ff7a3d; --ok:#3fc08a; --warn:#e0a13a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 "PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
+  .wrap { display:flex; min-height:100vh; }
+  aside { width:200px; border-right:1px solid var(--line); padding:18px 12px; }
+  .brand { display:flex; gap:10px; align-items:center; margin-bottom:20px; }
+  .logo { width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#ff7a3d,#ff5a1f);display:flex;align-items:center;justify-content:center;font-size:18px }
+  .brand b { font-size:14px } .brand small { display:block; color:var(--dim); font-size:10px; letter-spacing:2px }
+  nav a { display:block; padding:8px 10px; color:var(--dim); text-decoration:none; border-radius:8px; font-size:13px }
+  nav a.on { background:#26262a; color:var(--text) }
+  nav .grp { color:#5f5d58; font-size:11px; margin:14px 10px 6px; }
+  main { flex:1; padding:22px 26px; }
+  h1 { font-size:16px; margin:0 0 16px; font-weight:600 }
+  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
+  .kpi { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px }
+  .kpi .t { color:var(--dim); font-size:12px }
+  .kpi .v { font-size:30px; font-weight:700; margin:6px 0 2px }
+  .kpi .s { color:var(--dim); font-size:11px }
+  .kpi.hot .v { color:var(--hot) }
+  .row { display:grid; grid-template-columns:1.1fr .9fr; gap:14px; margin-top:14px }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px }
+  .card h2 { font-size:13px; margin:0 0 10px; color:var(--dim); font-weight:500; display:flex; justify-content:space-between }
+  .item { display:flex; justify-content:space-between; align-items:center; padding:9px 0; border-bottom:1px dashed #26262a; font-size:13px }
+  .item:last-child { border:0 }
+  .chip { font-size:11px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--dim) }
+  .chip.ok { color:var(--ok); border-color:#255c46 } .chip.run { color:var(--hot); border-color:#5c3325 }
+  .chip.stuck { color:var(--warn); border-color:#5c4a25 }
+  .muted { color:var(--dim); font-size:12px }
+  .note { margin-top:14px; font-size:12px; color:var(--dim) }
+</style></head>
+<body><div class="wrap">
+  <aside>
+    <div class="brand"><div class="logo">🐳</div><div><b>运营工作台</b><small>HIVEBOT</small></div></div>
+    <nav>
+      <a class="on" href="#">概览</a>
+      <div class="grp">运营</div>
+      <a href="/hive/ui">团队</a>
+      <a href="#">最近工作流</a>
+      <a href="#">知识与沉淀</a>
+      <div class="grp">资产</div>
+      <a href="#">记忆</a>
+      <a href="#">密钥</a>
+      <div class="grp">系统</div>
+      <a href="#">设置</a>
+    </nav>
+  </aside>
+  <main>
+    <h1>概览</h1>
+    <div class="kpis">
+      <div class="kpi"><div class="t">团队</div><div class="v" id="kGroups">–</div><div class="s">个组</div></div>
+      <div class="kpi"><div class="t">在跑</div><div class="v" id="kRunning">–</div><div class="s">个组有活</div></div>
+      <div class="kpi"><div class="t">卡住</div><div class="v" id="kStuck" style="color:var(--warn)">–</div><div class="s">需要你看</div></div>
+      <div class="kpi hot"><div class="t">本周完成</div><div class="v" id="kSettled">–</div><div class="s">个回合</div></div>
+    </div>
+
+    <div class="row">
+      <div class="card">
+        <h2>最近工作流 <a class="muted" href="#">全部</a></h2>
+        <div id="flows" class="muted">加载中…</div>
+      </div>
+      <div class="card">
+        <h2>待办 <span id="todoCount" class="chip">0</span></h2>
+        <div id="todos" class="muted">加载中…</div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="card">
+        <h2>团队状态</h2>
+        <div id="groups" class="muted">加载中…</div>
+      </div>
+      <div class="card">
+        <h2>成本</h2>
+        <div class="muted">未接入：会话日志里没有 token 用量，按约定不硬估。</div>
+        <div class="note">口径：等 DSH 提供 usage 或接入官方计量后再填，标 NOT_RUN。</div>
+      </div>
+    </div>
+    <div class="note">数据实时来自本机 <code>/hive/*</code>；数据不出本机。</div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id)
+const chip = (text, cls) => '<span class="chip ' + cls + '">' + text + '</span>'
+const STATUS = { running: ['在跑', 'run'], stuck: ['卡住', 'stuck'], idle: ['空闲', ''] }
+
+async function main() {
+  try {
+    const [status, groups, flows] = await Promise.all([
+      fetch('/hive/status').then(r => r.json()),
+      fetch('/hive/groups').then(r => r.json()),
+      fetch('/hive/workflows').then(r => r.json()).catch(() => ({ runs: [] })),
+    ])
+    const list = groups.groups || []
+    $('kGroups').textContent = list.length
+    $('kRunning').textContent = list.filter(g => g.status === 'running').length
+    $('kStuck').textContent = list.filter(g => g.status === 'stuck').length
+    $('kSettled').textContent = (status.counts && status.counts.settled) || 0
+
+    $('groups').innerHTML = list.slice(0, 8).map(g => {
+      const s = STATUS[g.status] || STATUS.idle
+      return '<div class="item"><span>' + g.name + '</span>' + chip(s[0], s[1]) + '</div>'
+    }).join('') || '<div class="muted">还没有团队</div>'
+
+    const runs = (flows.runs || []).slice(0, 6)
+    $('flows').innerHTML = runs.map(r =>
+      '<div class="item"><span>' + r.name + '</span>' + chip(r.status || '', r.status === 'succeeded' ? 'ok' : r.status === 'failed' ? 'stuck' : 'run') + '</div>'
+    ).join('') || '<div class="muted">还没有工作流运行</div>'
+
+    const waiting = runs.filter(r => r.status === 'running' || r.status === 'awaiting')
+    $('todoCount').textContent = waiting.length
+    $('todos').innerHTML = waiting.map(r =>
+      '<div class="item"><span>' + r.name + '</span><button class="chip run" style="cursor:pointer">去处理</button></div>'
+    ).join('') || '<div class="muted">没有待办</div>'
+  } catch (e) {
+    $('flows').textContent = '读取失败：' + e.message
+  }
+}
+main()
+setInterval(main, 5000)
+</script>
+</body></html>
