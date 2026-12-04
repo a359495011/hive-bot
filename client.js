@@ -396,7 +396,7 @@ window.__ModuleLoader__.load({
             host.setAttribute('data-esc', '__hiveWbEsc')
           }
           const frame = document.getElementById('hive-wb-frame')
-          frame.src = '/hive/ui' + (groupId ? '#g=' + groupId : '')
+          frame.src = '/hive/home'
           host.style.display = 'flex'
         }
         ctx.slots.inject('main', () => ctx.slots.register({

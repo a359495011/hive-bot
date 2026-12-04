@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HiveBot</title>
+<style>
+  :root { --bg:#f3f1ea; --card:#e7e4da; --text:#2b2a26; --dim:#8a8578; --hot:#ff9a2e; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 "PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
+  .phone { max-width:420px; margin:0 auto; min-height:100vh; padding:10px 16px 80px; }
+  .topbar { display:flex; align-items:center; justify-content:center; gap:22px; height:38px; color:#5f5c54; font-size:14px; }
+  .topbar b { color:var(--text); }
+  .titles { display:flex; align-items:center; justify-content:space-between; margin:14px 0 22px; }
+  .titles h1 { font-size:16px; margin:0; font-weight:600; }
+  .acts { display:flex; gap:10px; }
+  .act { width:34px; height:34px; border-radius:50%; background:#fff; border:1px solid #e2ded2; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:15px; color:#5f5c54; }
+  .act:hover { background:#faf8f2; }
+  .grid { display:grid; grid-template-columns:repeat(2,1fr); gap:12px; }
+  .card { background:var(--card); border-radius:16px; padding:14px 12px; text-align:center; cursor:pointer; border:1px solid #dedacd; }
+  .card:hover { background:#efece2; }
+  .avatar { width:64px; height:64px; margin:0 auto 8px; border-radius:18px; display:flex; align-items:center; justify-content:center; font-size:26px; background:#fff; }
+  .name { font-size:14px; font-weight:600; }
+  .tag { margin-top:6px; display:inline-block; font-size:11px; color:#6f6b60; background:#dcd8cb; padding:2px 8px; border-radius:999px; }
+  .dot { display:inline-block; width:6px; height:6px; border-radius:50%; margin-right:4px; }
+  .empty { margin-top:26px; text-align:center; color:var(--dim); font-size:13px; }
+  .foot { position:fixed; left:50%; transform:translateX(-50%); bottom:14px; display:flex; gap:26px; color:#9a958a; font-size:13px; }
+  .foot button { background:none; border:0; color:inherit; cursor:pointer; font-size:18px; }
+  .back { margin-top:18px; text-align:center; }
+  .back button { border:1px solid #e2ded2; background:#fff; border-radius:10px; padding:6px 14px; font-size:12px; cursor:pointer; color:#6f6b60; }
+</style></head>
+<body>
+<div class="phone">
+  <div class="topbar"><span>应用</span><b>编辑</b></div>
+  <div class="titles">
+    <h1>HiveBot</h1>
+    <div class="acts">
+      <div class="act" title="文件夹">🗂</div>
+      <div class="act" title="搜索" onclick="focusSearch()">🔍</div>
+      <div class="act" title="新建团队" onclick="newTeam()">＋</div>
+    </div>
+  </div>
+  <div id="grid" class="grid"></div>
+  <div id="empty" class="empty" style="display:none">还没有团队<br>点右上「＋」，说一句就能建</div>
+  <div class="back"><button onclick="backDsh()">← 回 DSH</button></div>
+</div>
+<div class="foot"><button title="设置">⚙</button><button title="关于">ⓘ</button></div>
+<script>
+const $ = id => document.getElementById(id)
+const SKIN = { running: ['在跑', '#3aa675'], stuck: ['卡住', '#e0a13a'], idle: ['空闲', '#bfb9aa'] }
+
+function backDsh() {
+  try {
+    if (window.parent && window.parent !== window) {
+      const layer = window.parent.document.getElementById('hive-wb')
+      if (layer) { layer.style.display = 'none'; return }
+    }
+  } catch (e) {}
+  location.href = '/'
+}
+function focusSearch() {
+  const q = prompt('搜索团队')
+  if (q) location.hash = 'q=' + encodeURIComponent(q)
+}
+function newTeam() {
+  const name = prompt('建一个什么团队？（如：文案组 / 客服组 / 学习组）')
+  if (!name) return
+  fetch('/hive/org/create', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pack: name }) })
+    .then(r => r.json())
+    .then(d => { if (!d.ok) alert('没建成：' + (d.errors || []).join('；')); load() })
+    .catch(e => alert('没建成：' + e.message))
+}
+async function load() {
+  try {
+    const d = await fetch('/hive/groups').then(r => r.json())
+    const list = d.groups || []
+    $('grid').innerHTML = list.map(g => {
+      const s = SKIN[g.status] || SKIN.idle
+      return '<div class="card" onclick="openGroup(\'' + g.id + '\')">'
+        + '<div class="avatar">' + (g.avatar || (g.name || '组').slice(0, 1)) + '</div>'
+        + '<div class="name">' + g.name + '</div>'
+        + '<div class="tag"><span class="dot" style="background:' + s[1] + '"></span>' + s[0] + ' · ' + (g.members || []).length + ' 人</div>'
+        + '</div>'
+    }).join('')
+    $('empty').style.display = list.length === 0 ? 'block' : 'none'
+  } catch (e) {
+    $('empty').style.display = 'block'
+    $('empty').textContent = '读取失败：' + e.message
+  }
+}
+function openGroup(id) { location.href = '/hive/ui#g=' + id }
+load()
+</script>
+</body></html>

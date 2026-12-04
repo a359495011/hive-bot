@@ -769,6 +769,25 @@ export function apply(ctx, config = {}) {
                   const group = groups.openDm(bot)
                   return panelReply(res, 200, { ok: true, group })
                 }
+                if (url.pathname === '/hive/org/create') {
+                  const body = await readJsonBody(req)
+                  const pack = String(body?.pack ?? '').trim()
+                  if (pack === '' || pack.includes('..') || pack.includes('/')) {
+                    return panelReply(res, 400, { ok: false, errors: ['团队名不合法'] })
+                  }
+                  const file = join(pluginRoot, 'packs', '_skeleton', pack + '.yaml')
+                  if (!existsSync(file)) {
+                    return panelReply(res, 404, { ok: false, errors: ['没有这个骨架：' + pack + '（可用：文案组/客服组/学习组）'] })
+                  }
+                  const skeleton = parseYaml(readFileSync(file, 'utf8'))
+                  const result = await createOrganization({ skeleton, bots, groups, log })
+                  return panelReply(res, 200, {
+                    ok: result.ok,
+                    groupId: result.group?.id ?? '',
+                    botCount: result.bots?.length ?? 0,
+                    errors: result.errors ?? [],
+                  })
+                }
                 if (url.pathname === '/hive/secrets/add') {
                   const body = await readJsonBody(req)
                   const saved = secrets.add({
@@ -938,6 +957,15 @@ export function apply(ctx, config = {}) {
               }
               if (url.pathname === '/hive/secrets') {
                 return panelReply(res, 200, { ok: true, secrets: secrets.list() })
+              }
+              if (url.pathname === '/hive/home') {
+                try {
+                  const page = readFileSync(join(pluginRoot, 'home.html'))
+                  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+                  return res.end(page)
+                } catch (error) {
+                  return panelReply(res, 500, { ok: false, message: `首页读不到：${String(error?.message ?? error)}` })
+                }
               }
               if (url.pathname === '/hive/workbench') {
                 try {
