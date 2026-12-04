@@ -1282,11 +1282,28 @@ export function apply(ctx, config = {}) {
         try {
           const out = await new Promise((resolve, reject) => {
             execFile(spec.exe, [...argv, ...extra], { timeout: 30000, windowsHide: true }, (error, stdout, stderr) => {
-              if (error && String(stdout) === '') reject(new Error(String(stderr || error.message).slice(0, 300)))
+              // 业务失败时 CLI 也会输出 JSON 到 stdout（exit=1），不能只看退出码
+              if (String(stdout).trim() === '') reject(new Error(String(stderr || error?.message || 'no output').slice(0, 300)))
               else resolve(String(stdout))
             })
           })
-          return { ok: true, data: out.slice(0, 8000) }
+          let parsed
+          try { parsed = JSON.parse(out) } catch { return { ok: false, message: '返回不是 JSON（协议可能变了）', data: out.slice(0, 500) } }
+          // 业务层校验：ok 必须为 true；抖音侧 err_no 必须为 0
+          if (parsed?.ok === false) {
+            const code = parsed?.error?.code ?? parsed?.error ?? 'business_error'
+            return { ok: false, message: `${code}：${String(parsed?.error?.message ?? '').slice(0, 200)}` }
+          }
+          if (parsed?.data?.err_no !== undefined && Number(parsed.data.err_no) !== 0) {
+            return { ok: false, message: `err_no=${parsed.data.err_no} ${parsed.data.err_msg ?? ''}`.slice(0, 200) }
+          }
+          // 空结果：区分「合法但没有数据」与「拿不到字段」
+          const inner = parsed?.data?.data
+          const listCount = Array.isArray(inner?.AwemeList) ? inner.AwemeList.length : (Array.isArray(inner?.Items) ? inner.Items.length : undefined)
+          if (listCount === 0) {
+            return { ok: true, data: JSON.stringify({ ok: true, empty: true, note: '调用成功，但该账号当前没有可读数据（不是错误）', raw: parsed }).slice(0, 8000) }
+          }
+          return { ok: true, data: JSON.stringify(parsed).slice(0, 8000) }
         } catch (error) {
           return { ok: false, message: String(error?.message ?? error).slice(0, 300) }
         }
