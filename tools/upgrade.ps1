@@ -57,15 +57,16 @@ Set-Content -LiteralPath $profilePkg -Value $new -Encoding UTF8
 Set-Step 'pin'
 
 # 4) 安装（失败就回退 pin 并重装，绝不停在“pin 已换、包没装”的状态）
-& $node $pnpm -C $Profile install --config.confirmModulesPurge=false *> $null
+& $node $pnpm -C $Profile install --config.confirmModulesPurge=false *> (Join-Path $Repo 'tools\_upgrade-install.log')
 if ($LASTEXITCODE -ne 0) {
   $code = $LASTEXITCODE
+  $tail = (Get-Content (Join-Path $Repo 'tools\_upgrade-install.log') -ErrorAction SilentlyContinue | Select-Object -Last 5) -join ' | '
   $text2 = Get-Content -Raw $profilePkg
   $back = [regex]::Replace($text2, 'hive-bot\.git#[0-9a-f]{7,40}', ('hive-bot.git#' + $from))
   Set-Content -LiteralPath $profilePkg -Value $back -Encoding UTF8
   & $node $pnpm -C $Profile install --config.confirmModulesPurge=false *> $null
   Set-Step 'install' 'rolled-back'
-  throw "pnpm install 失败（$code），已回退到 $from"
+  throw "pnpm install 失败（$code），已回退到 $from。输出尾部：$tail"
 }
 Set-Step 'install'
 
