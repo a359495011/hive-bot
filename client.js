@@ -443,12 +443,10 @@ window.__ModuleLoader__.load({
             const w = ctx.uiWorkspace
             const k = o => (o ? Object.keys(o).join('|') : '-')
             const payload = encodeURIComponent(JSON.stringify({
-              probe: 'nav',
-              layout: k(ctx.layout),
-              navigation: k(ctx.layout?.navigation),
-              panels: k(ctx.layout?.panels),
+              probe: 'svc',
+              uiSession: k(ctx.uiSession),
+              uiConversation: k(ctx.uiConversation),
               sessions: k(ctx.sessions),
-              wsView: k(w?.view),
             }))
             fetch('/hive/debug/dom?payload=' + payload, { headers: { accept: 'application/json' } }).catch(() => {})
           } catch (e) { /* 探针失败不影响功能 */ }
