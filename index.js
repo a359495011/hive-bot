@@ -20,6 +20,13 @@ import { BotManager } from './src/host/bots.js'
 import { GroupService } from './src/host/groups.js'
 import { TurnQueue } from './src/host/turn-queue.js'
 import { WaitGraph } from './src/host/wait-graph.js'
+
+// 开机印章：证明宿主确实 import 了这个插件（诊断用，成本可忽略）
+try {
+  const stamp = join(homedir(), '.dsh', 'hivebot', 'load.log')
+  mkdirSync(dirname(stamp), { recursive: true })
+  appendFileSync(stamp, `${new Date().toISOString()} import ok\n`)
+} catch { /* 印章失败不影响插件 */ }
 import { RunawayGuard } from './src/host/runaway-guard.js'
 import { KnowledgeStore } from './src/host/knowledge.js'
 import { WorkflowRunner } from './src/host/workflow.js'
