@@ -288,7 +288,7 @@
   .topline b { font-size:16px; }
   .acts { display:flex; gap:8px; }
   .act { width:30px; height:30px; border-radius:50%; background:#fff; border:1px solid #e2ded2; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:13px; color:#5f5c54; }
-  .foot-acts { position:fixed; right:14px; bottom:16px; display:flex; gap:10px; z-index:99998; }
+  .foot-acts { position:fixed; right:14px; bottom:56px; display:flex; gap:10px; z-index:99998; }
   .foot-acts button { width:34px; height:34px; border-radius:50%; background:#fff; border:1px solid #e2ded2; font-size:15px; cursor:pointer; color:#6f6b60; }
 </style>
 </head>
@@ -313,8 +313,7 @@
 
 <main>
   <aside>
-    <div class="aside-head" style="display:block;padding:8px 8px 0">
-      <div class="chief">
+    <div class="aside-head" style="display:block;padding:8px 8px 0">      <div class="chief">
         <img src="/hive/assets/avatar-whale-final.png" alt="HiveBot">
         <div class="meta"><b>HiveBot</b><span>总协调主管</span></div>
       </div>
@@ -402,7 +401,7 @@
 
 
 <div class="foot-acts"><button type="button" title="设置">⚙</button><button type="button" title="关于">ⓘ</button></div>
-<button id="backDsh" type="button" onclick="(function(){try{if(window.parent&&window.parent!==window){var w=window.parent.document.getElementById('hive-wb');if(w){w.style.display='none';return}}location.href='/'}catch(e){location.href='/'}})()" style="position:fixed;left:12px;bottom:18px;z-index:99999;border:1px solid #e6e1d6;background:#fff;border-radius:10px;padding:6px 12px;font-size:12px;cursor:pointer">← DSH</button>
+<button id="backDsh" type="button" onclick="(function(){try{var fe=window.frameElement;if(fe&&fe.id==='hive-wb-frame'){var w=window.parent.document.getElementById('hive-wb');if(w){w.style.display='none';return}}if(window.parent&&window.parent.__hiveSetMode){window.parent.__hiveSetMode('dsh');return}}catch(e){}location.href='/'})()" title="回到 DSH 原生界面" style="position:fixed;left:12px;bottom:18px;z-index:99999;border:1px solid #e6e1d6;background:#fff;border-radius:10px;padding:6px 12px;font-size:12px;cursor:pointer">← DSH</button>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -1122,6 +1121,13 @@
     setTimeout(reparent, 300)
     setTimeout(reparent, 1500)
   })()
+  // 嵌入式布局：左栏已由 DSH 侧栏提供，这里只留聊天区
+  if (new URLSearchParams(location.search).get('layout') === 'chat') {
+    var __aside = document.querySelector('aside')
+    if (__aside) __aside.style.display = 'none'
+    var __brand = document.querySelector('.brand')
+    if (__brand) __brand.style.display = 'none'
+  }
   document.addEventListener('click', function (e) {
     if (e.target && e.target.id === 'newTeamBtn') {
       state.current = null

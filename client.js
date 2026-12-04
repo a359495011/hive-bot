@@ -207,7 +207,7 @@ window.__ModuleLoader__.load({
       // 工作台从 HiveBot 里进（/hive/workbench）。
       return h('iframe', {
         key: 'hive-frame',
-        src: '/hive/ui',
+        src: '/hive/ui?layout=chat',
         title: 'HiveBot',
         style: { width: '100%', height: '100%', minHeight: 0, border: '0', display: 'block' },
       })
