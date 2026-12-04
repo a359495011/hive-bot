@@ -40,7 +40,9 @@ async function load() {
           + (p.pack_version ? '<span class="tag">v' + p.pack_version + '</span>' : '')
           + (p.industry ? '<span class="tag">' + p.industry + '</span>' : '')
           + '<p>' + (p.botCount ?? 0) + ' 个岗位 · ' + (p.groupCount ?? 0) + ' 个群 · ' + (p.workflowCount ?? 0) + ' 条工作流'
-          + (p.bytes ? ' · ' + Math.round(p.bytes / 1024) + ' KB' : '') + '</p></div>').join('')
+          + (p.bytes ? ' · ' + Math.round(p.bytes / 1024) + ' KB' : '') + '</p>'
+          + '<div style="margin-top:10px"><button onclick="installPack(\'' + (p.id || '') + '\',this)">安装到我的团队</button>'
+          + '<span class="msg" style="margin-left:8px;font-size:12px;color:#8a8578"></span></div></div>').join('')
   } catch (e) {
     document.getElementById('list').textContent = '读取失败：' + e.message
   }

@@ -9,7 +9,7 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, openSync, fsyncSync, closeSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { HomeLock, acquireHomeLock } from './home-lock.js'
+import { HomeLock } from './home-lock.js'
 
 const VERSION = 1
 
@@ -29,10 +29,9 @@ export class BotStore {
     this.file = join(hiveHome, 'bots.json')
     this.workspace = join(hiveHome, 'workspace')
     // 写者租约：抢到才写，抢不到整进程只读（fail-closed）。
-    // 同一进程内按 hiveHome 共享同一把锁，避免自己挡自己。
+    // 同进程第二个实例同样只读——这是安全属性，不为方便而放宽。
     this.hiveHome = hiveHome
-    this.shared = acquireHomeLock(hiveHome)
-    this.lock = this.shared.lock
+    this.lock = new HomeLock(hiveHome)
     this.readOnly = false
     this.lastWriteBlocked = undefined
     this.timer = undefined
@@ -44,7 +43,7 @@ export class BotStore {
     mkdirSync(dirname(this.file), { recursive: true })
     mkdirSync(this.workspace, { recursive: true })
     // 先抢租约再读：读端也要知道自己是不是唯一的写者。
-    this.readOnly = !this.shared.ok
+    this.readOnly = !this.lock.acquire()
     this.state = this.state ?? undefined
     this.lastLoad = { broken: false, invalid: false }
     let state = emptyState()
@@ -106,6 +105,20 @@ export class BotStore {
    * 防抖落盘：连续改动只写最后一次。
    * @param {{version:number, bots:object[]}} state
    */
+  /** 释放写者锁与定时器；先把待写内容落盘，绝不丢。 */
+  dispose() {
+    if (this.pending !== undefined && !this.readOnly) {
+      const snapshot = this.pending
+      this.pending = undefined
+      try { this.writeAtomic(snapshot) } catch { /* 落盘失败无法补偿，交给上层日志 */ }
+    }
+    if (this.timer !== undefined) {
+      clearTimeout(this.timer)
+      this.timer = undefined
+    }
+    try { this.lock.release() } catch { /* 释放失败不影响退出 */ }
+  }
+
   save(state) {
     if (this.readOnly) { this.lastWriteBlocked = this.lock.reason; return }
     this.pending = state
