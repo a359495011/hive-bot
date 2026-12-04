@@ -61,7 +61,19 @@ export function instructionsFor(member, groupName) {
   ].filter(Boolean).join('\n')
 }
 
-const DEFAULT_TOOLS = ['hive_message', 'hive_call', 'hive_group_post']
+// 真正注册过的工具（与 index.js 一致）；白名单只允许出现这里的名字
+export const KNOWN_TOOLS = new Set([
+  'hive_call', 'hive_group_post', 'hive_group_log', 'hive_send',
+  'hive_memory_add', 'hive_memory_search', 'hive_memory_tidy',
+  'hive_bot_list', 'hive_bot_update', 'hive_queue_status',
+])
+
+const DEFAULT_TOOLS = ['hive_call', 'hive_group_post', 'hive_send', 'hive_memory_search', 'hive_memory_add']
+
+/** 过滤出真实存在的工具；一个都不剩时返回空数组（调用方决定是否失败）。 */
+export function usableTools(names = DEFAULT_TOOLS) {
+  return names.filter(name => KNOWN_TOOLS.has(name))
+}
 
 /**
  * 建组织：先建人、再建群，任何一步失败都回滚。
@@ -73,6 +85,8 @@ export async function createOrganization({ skeleton, bots, groups, log }) {
   if (!check.ok) return { ok: false, errors: check.errors }
 
   const groupName = String(skeleton?.title ?? '').trim() || '新组'
+  const tools = usableTools()
+  if (tools.length === 0) return { ok: false, errors: ['没有可用工具，拒绝建一个用不了的角色'] }
   const createdBots = []
   try {
     for (const member of members) {
@@ -85,7 +99,7 @@ export async function createOrganization({ skeleton, bots, groups, log }) {
       const bot = await bots.create({
         name: member.name,
         instructions: instructionsFor(member, groupName),
-        allowedTools: DEFAULT_TOOLS,
+        allowedTools: tools,
         tags: [groupName, member.slot],
       })
       createdBots.push(bot)
