@@ -14,6 +14,7 @@
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { tidyScope } from './memory-tidy.js'
 
 const LIMITS = { team: 4000, own: 8000 }
 const MAX_ENTRY = 300
@@ -73,14 +74,37 @@ export class MemoryStore {
   }
 
   /** 写回全部条目（保留标题）。 */
-  write(scope, botId, entries) {
-    const file = this.fileOf(scope, botId)
+  write(scope, botId, entries) {    const file = this.fileOf(scope, botId)
     this.ensure(file)
     const header = HEADER[scope] ?? HEADER.own
     const body = entries
       .map(entry => `- ${entry.id} ${entry.text} [source: ${entry.source}; added: ${entry.added}; by: ${entry.by}]`)
       .join('\n')
     writeFileSync(file, `${header}\n\n${body}${body === '' ? '' : '\n'}`, 'utf8')
+  }
+
+  /**
+   * 整理一个作用域：合并重复、超限下沉。
+   * 退役条目不删除，追加到 retired.jsonl；pinned 不淘汰。
+   */
+  tidy(scope, botId, options = {}) {
+    const entries = this.read(scope, botId)
+    if (entries.length === 0) return { kept: 0, retired: 0, merged: 0 }
+    const mapped = entries.map(item => ({ ...item, addedAt: Date.parse(item.added) || 0 }))
+    const result = tidyScope(mapped, options)
+    if (result.retired.length === 0) return { kept: entries.length, retired: 0, merged: 0 }
+    this.write(scope, botId, result.kept.map(item => ({
+      id: item.id, text: item.text, source: item.source, added: item.added, by: item.by,
+    })))
+    const file = join(this.root, 'retired.jsonl')
+    mkdirSync(this.root, { recursive: true })
+    for (const item of result.retired) {
+      appendFileSync(file, JSON.stringify({
+        ts: new Date().toISOString(), scope, botId: botId ?? '', ...item,
+      }) + '\n', 'utf8')
+    }
+    this.journal({ action: 'tidy', scope, botId: botId ?? '', kept: result.kept.length, retired: result.retired.length })
+    return { kept: result.kept.length, retired: result.retired.length, merged: result.mergedCount }
   }
 
   journal(record) {
