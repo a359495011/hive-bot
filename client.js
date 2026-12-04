@@ -479,7 +479,12 @@ window.__ModuleLoader__.load({
             fetch('/hive/debug/dom', {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ roots, hits }),
+              body: JSON.stringify({
+                roots,
+                hits,
+                layoutKeys: Object.keys(ctx.layout ?? {}).map(key => [key, typeof ctx.layout[key]]),
+                ctxKeys: Object.keys(ctx ?? {}).filter(key => /layout|ui|shell|nav|view/i.test(key)),
+              }),
             }).catch(() => {})
           } catch { /* 探针失败不影响功能 */ }
         }
