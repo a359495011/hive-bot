@@ -302,12 +302,11 @@ window.__ModuleLoader__.load({
     }
 
     function HiveIcon() {
-      return h('span', {
-        style: {
-          width: 22, height: 22, borderRadius: 6, display: 'inline-flex', alignItems: 'center',
-          justifyContent: 'center', background: 'linear-gradient(135deg,#ffb84d,#ff8a00)', fontSize: 13,
-        },
-      }, '🐝')
+      return h('img', {
+        src: '/hive/assets/avatar-whale-final.png',
+        alt: 'HiveBot',
+        style: { width: 22, height: 22, borderRadius: 6, objectFit: 'cover', display: 'inline-block' },
+      })
     }
 
     function App() {
