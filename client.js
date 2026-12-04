@@ -361,11 +361,11 @@ window.__ModuleLoader__.load({
             host.id = 'hive-wb'
             host.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column'
             const bar = document.createElement('div')
-            bar.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:8px 14px;border-bottom:1px solid #eee;font-size:13px'
+            bar.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid #e6e1d6;font-size:14px;background:#fff;position:relative;z-index:2;flex:0 0 auto'
             bar.innerHTML = '<b>工作台</b>'
             const close = document.createElement('button')
-            close.textContent = '关闭'
-            close.style.cssText = 'border:1px solid #ddd;background:#fff;border-radius:8px;padding:4px 10px;cursor:pointer'
+            close.textContent = '← 返回宿主'
+            close.style.cssText = 'border:none;background:#2b2a26;color:#fff;border-radius:10px;padding:8px 16px;font-size:14px;cursor:pointer'
             close.onclick = () => { host.style.display = 'none' }
             bar.appendChild(close)
             const frame = document.createElement('iframe')
@@ -374,6 +374,8 @@ window.__ModuleLoader__.load({
             host.appendChild(bar)
             host.appendChild(frame)
             document.body.appendChild(host)
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape') host.style.display = 'none' })
+            host.setAttribute('data-esc', '__hiveWbEsc')
           }
           const frame = document.getElementById('hive-wb-frame')
           frame.src = '/hive/ui' + (groupId ? '#g=' + groupId : '')
