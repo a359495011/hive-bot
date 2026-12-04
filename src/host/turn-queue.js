@@ -1,3 +1,5 @@
+import { classifyFailure } from './failure.js'
+
 /**
  * TurnQueue：每 Bot 一条独立队列，消息在**回合边界**才真正进回合。
  *
@@ -154,6 +156,13 @@ export class TurnQueue {
     task.state = next
     task.revision = (task.revision ?? 1) + 1
     task.updatedAt = Date.now()
+    // 失败一律在这里分类：调用方只写 error，分类与后续动作由这里定。
+    if (next === TaskState.FAILED) {
+      const verdict = classifyFailure({ message: String(task.error ?? task.reason ?? '') })
+      task.failureKind = verdict.kind
+      task.retryable = verdict.retryable
+      task.needsHuman = verdict.needsHuman
+    }
     return true
   }
 
