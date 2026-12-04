@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HiveBot · 界面样稿</title>
+<style>
+  :root{--bg:#f4f1ea;--card:#fff;--ink:#1f1c18;--dim:#8a8578;--line:#e8e3d8;--accent:#2f6f9f;--dot:#3aa675}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;height:100vh;overflow:hidden}
+  .app{display:flex;height:100vh}
+  /* 左栏 */
+  .side{width:300px;flex:0 0 300px;background:#faf8f3;border-right:1px solid var(--line);display:flex;flex-direction:column}
+  .top{display:flex;align-items:center;gap:8px;padding:14px 14px 10px}
+  .top b{font-size:15px}
+  .acts{margin-left:auto;display:flex;gap:6px}
+  .act{width:28px;height:28px;border-radius:50%;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:13px;color:#5f5c54;cursor:pointer}
+  .chief{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0 16px}
+  .chief img{width:58px;height:58px;border-radius:16px;object-fit:cover}
+  .chief .n{font-weight:700;letter-spacing:.5px}
+  .chief .r{font-size:11px;color:#6f6b60;background:#e9e5d9;border-radius:999px;padding:2px 10px}
+  .list{flex:1;overflow:auto;padding:0 8px 12px}
+  .sect{font-size:11px;color:var(--dim);margin:10px 8px 4px}
+  .row{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;cursor:pointer}
+  .row:hover{background:#f1eee6}
+  .row .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .ct{font-size:11px;color:var(--dim)}
+  .avatars{display:flex}
+  .avatars span{width:18px;height:18px;border-radius:6px;background:#e6eef6;color:#356a94;font-size:10px;display:flex;align-items:center;justify-content:center;margin-left:-4px;border:1px solid #faf8f3}
+  .avatars span:first-child{margin-left:0}
+  .task{display:flex;gap:8px;padding:8px;border-radius:10px;cursor:pointer;margin-bottom:2px}
+  .task:hover{background:#f1eee6}
+  .task .t{flex:1;min-width:0}
+  .task .t b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .task .t i{display:block;font-style:normal;font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mem{display:flex;align-items:center;gap:8px;padding:5px 8px 5px 26px;border-radius:8px;cursor:pointer}
+  .mem:hover{background:#f1eee6}
+  .mem .av{width:26px;height:26px;border-radius:8px;background:#eef4fa;color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:12px}
+  .mem .d{flex:1;min-width:0}
+  .mem .d b{font-size:13px;display:block}
+  .mem .d i{font-style:normal;font-size:11px;color:var(--dim);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--dot)}
+  /* 右侧 */
+  .main{flex:1;display:flex;flex-direction:column;background:var(--bg)}
+  .mhead{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
+  .mhead b{font-size:15px}
+  .mhead .tag{font-size:11px;color:#6f6b60;background:#eae6da;border-radius:999px;padding:2px 10px}
+  .msgs{flex:1;overflow:auto;padding:18px 22px}
+  .msg{max-width:640px;margin-bottom:14px}
+  .msg .who{font-size:11.5px;color:var(--dim);margin-bottom:3px}
+  .msg .bub{background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:13.5px}
+  .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--dim)}
+  .empty .big{font-size:40px;margin-bottom:10px}
+  .composer{border-top:1px solid var(--line);padding:12px 18px;background:#fff}
+  .composer .box{border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--dim);font-size:13px}
+  .foot{display:flex;gap:14px;font-size:11px;color:var(--dim);margin-top:8px}
+</style></head>
+<body><div class="app">
+  <aside class="side">
+    <div class="top"><b>HiveBot</b>
+      <div class="acts"><div class="act">🗂</div><div class="act">🔍</div><div class="act">＋</div></div>
+    </div>
+    <div class="chief">
+      <img src="../assets/avatar-whale-final.png" alt="">
+      <div class="n">HIVEBOT</div>
+      <div class="r">总协调主管</div>
+    </div>
+    <div class="list">
+      <div class="sect">最近</div>
+      <div class="task"><div class="avatars"><span>守</span><span>桌</span><span>飞</span></div>
+        <div class="t"><b>女装文案组</b><i>组长：本周 3 条连衣裙文案，2 条已过质检</i></div>
+        <div class="dot"></div></div>
+      <div class="task"><div class="avatars"><span>剪</span><span>分</span></div>
+        <div class="t"><b>短视频流水线</b><i>剪辑：粗剪完成，等分发排期</i></div>
+        <div class="dot" style="background:#e0a13a"></div></div>
+
+      <div class="sect">团队</div>
+      <div class="row"><span style="width:12px;opacity:.6">▾</span><div class="avatars"><span>主</span><span>写</span><span>播</span></div>
+        <span class="nm">女装文案组</span><span class="ct">4</span></div>
+      <div class="mem"><div class="av">组长</div><div class="d"><b>女装文案组长</b><i>接单拆单、盯交期、汇总</i></div><span class="dot"></span></div>
+      <div class="mem"><div class="av">写手</div><div class="d"><b>女装文案写手</b><i>标题/五点卖点/详情页</i></div><span class="dot"></span></div>
+      <div class="mem"><div class="av">口播</div><div class="d"><b>女装种草口播</b><i>小红书笔记、抖音口播稿</i></div><span class="dot"></span></div>
+      <div class="mem"><div class="av">质检</div><div class="d"><b>女装文案质检</b><i>核事实、广告法、敏感词</i></div><span class="dot" style="background:#e0a13a"></span></div>
+
+      <div class="row"><span style="width:12px;opacity:.6">▸</span><div class="avatars"><span>剪</span><span>分</span><span>质</span></div>
+        <span class="nm">短视频流水线</span><span class="ct">9</span></div>
+      <div class="row"><span style="width:12px;opacity:.6">▸</span><div class="avatars"><span>主</span><span>售</span></div>
+        <span class="nm">客服组</span><span class="ct">5</span></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="mhead"><b>女装文案组</b><span class="tag">4 人</span></div>
+    <div class="msgs">
+      <div class="msg"><div class="who">女装文案组长 · 22:41</div><div class="bub">收到。今天这一单：3 条连衣裙标题 + 五点卖点，先过质检再给你。</div></div>
+      <div class="msg"><div class="who">女装文案写手 · 22:43</div><div class="bub">3 条标题已出：①显瘦不挑人 ②收腰一穿就有腰 ③通勤约会都能穿。卖点 5 条在下面。</div></div>
+      <div class="msg"><div class="who">女装文案质检 · 22:45</div><div class="bub">第 2 条「收腰一穿就有腰」缺面料依据，建议改「收腰版型，视觉上更利落」。其余通过。</div></div>
+    </div>
+    <div class="composer">
+      <div class="box">说句话，交给女装文案组…</div>
+      <div class="foot"><span>Enter 发送</span><span>Shift+Enter 换行</span><span>数据不出本机</span></div>
+    </div>
+  </main>
+</div></body></html>
