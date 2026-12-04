@@ -361,12 +361,25 @@ window.__ModuleLoader__.load({
           }, [])
           const open = sessionId => {
             if (!sessionId) {
-              console.warn('[hive] 这个团队还没有会话（组长没有 sessionId），无法跳转')
+              console.warn('[hive] 这个团队/成员还没有会话 id，无法跳转')
               return
             }
-            try { ctx.uiWorkspace.openSession(sessionId) } catch (error) {
-              console.warn('[hive] 打开会话失败（可能已被删除）：' + String(error?.message ?? error))
+            const w = ctx.uiWorkspace
+            // 不同宿主版本方法名不同：openSession / selection.set / selection.update 依次尝试
+            const attempts = [
+              () => w?.openSession?.(sessionId),
+              () => w?.selection?.set?.({ sessionId }),
+              () => w?.selection?.update?.({ sessionId }),
+            ]
+            for (const call of attempts) {
+              try {
+                const result = call()
+                if (result !== undefined) return
+              } catch (error) {
+                console.warn('[hive] 切会话尝试失败：' + String(error?.message ?? error))
+              }
             }
+            console.warn('[hive] 找不到可用的切会话接口（openSession/selection.set 均不可用）')
           }
           const recent = teams.slice(0, 3)
           return h('div', { style: { padding: '8px 6px', fontSize: 13, height: '100%', overflow: 'auto' } },
