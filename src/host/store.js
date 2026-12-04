@@ -9,7 +9,7 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, openSync, fsyncSync, closeSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { HomeLock } from './home-lock.js'
+import { HomeLock, acquireHomeLock } from './home-lock.js'
 
 const VERSION = 1
 
@@ -29,7 +29,10 @@ export class BotStore {
     this.file = join(hiveHome, 'bots.json')
     this.workspace = join(hiveHome, 'workspace')
     // 写者租约：抢到才写，抢不到整进程只读（fail-closed）。
-    this.lock = new HomeLock(hiveHome)
+    // 同一进程内按 hiveHome 共享同一把锁，避免自己挡自己。
+    this.hiveHome = hiveHome
+    this.shared = acquireHomeLock(hiveHome)
+    this.lock = this.shared.lock
     this.readOnly = false
     this.lastWriteBlocked = undefined
     this.timer = undefined
@@ -41,7 +44,7 @@ export class BotStore {
     mkdirSync(dirname(this.file), { recursive: true })
     mkdirSync(this.workspace, { recursive: true })
     // 先抢租约再读：读端也要知道自己是不是唯一的写者。
-    this.readOnly = !this.lock.acquire()
+    this.readOnly = !this.shared.ok
     this.state = this.state ?? undefined
     this.lastLoad = { broken: false, invalid: false }
     let state = emptyState()

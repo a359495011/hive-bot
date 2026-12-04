@@ -20,6 +20,40 @@ import { randomBytes } from 'node:crypto'
 export const HEARTBEAT_MS = 15_000
 export const STALE_MS = 60_000
 
+// 进程内共享：同一 hiveHome 只保留一把锁，多个 Store 共用（引用计数）。
+// 跨进程仍然靠 O_EXCL 互斥；进程内重复创建不再互相挡。
+const registry = new Map()
+
+export function acquireHomeLock(hiveHome, options = {}) {
+  const file = join(hiveHome, 'state.lock')
+  const existing = registry.get(file)
+  if (existing !== undefined) {
+    existing.refs += 1
+    return {
+      lock: existing.lock,
+      ok: existing.ok,
+      alreadyHeld: true,
+      release: () => { existing.refs -= 1 },
+    }
+  }
+  const lock = new HomeLock(hiveHome, options)
+  const ok = lock.acquire()
+  const record = { lock, ok, refs: 1 }
+  registry.set(file, record)
+  return {
+    lock,
+    ok,
+    alreadyHeld: false,
+    release: () => {
+      record.refs -= 1
+      if (record.refs <= 0) {
+        registry.delete(file)
+        try { lock.release() } catch { /* 释放失败不影响退出 */ }
+      }
+    },
+  }
+}
+
 export class HomeLock {
   constructor(hiveHome, options = {}) {
     this.file = join(hiveHome, 'state.lock')
