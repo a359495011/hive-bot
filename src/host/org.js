@@ -76,6 +76,12 @@ export async function createOrganization({ skeleton, bots, groups, log }) {
   const createdBots = []
   try {
     for (const member of members) {
+      // 同名岗位已存在就直接复用，不重复建人（编制包里常有同名岗）
+      const existing = typeof bots.find === 'function' ? bots.find(member.name) : undefined
+      if (existing !== undefined) {
+        createdBots.push(existing)
+        continue
+      }
       const bot = await bots.create({
         name: member.name,
         instructions: instructionsFor(member, groupName),
