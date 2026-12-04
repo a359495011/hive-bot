@@ -468,7 +468,7 @@ window.__ModuleLoader__.load({
               const groupRow = '<div data-group="' + t.id + '" style="display:flex;align-items:center;gap:8px;padding:8px;cursor:pointer;font-weight:600">'
                 + '<span style="width:12px;display:inline-block">' + (open ? '▾' : '▸') + '</span>'
                 + '<span style="flex:1">' + t.name + '</span><span style="opacity:.5;font-size:11px">' + t.count + '</span></div>'
-              const members = open ? (t.members || []).map(m => '<div style="display:flex;align-items:center;gap:8px;padding:5px 8px 5px 28px">'
+              const members = open ? (t.members || []).map(m => '<div data-member="' + m + '" data-team="' + t.id + '" style="display:flex;align-items:center;gap:8px;padding:5px 8px 5px 28px;cursor:pointer">'
                 + '<span style="width:26px;height:26px;border-radius:8px;background:#eef4fa;color:#2f6f9f;display:flex;align-items:center;justify-content:center;font-size:12px">' + String(m).slice(0, 2) + '</span>'
                 + '<span style="flex:1;font-size:13px">' + m + '</span>'
                 + '<span style="width:6px;height:6px;border-radius:50%;background:#a9c7e2"></span></div>').join('') : ''
@@ -477,11 +477,16 @@ window.__ModuleLoader__.load({
           }
           box.addEventListener('click', event => {
             if (event.target.closest('[data-exit]')) { void applyViewMode('dsh'); return }
+            const memberRow = event.target.closest('[data-member]')
+            if (memberRow) {
+              const bot = memberRow.getAttribute('data-member')
+              try { window.__openHiveWorkbench?.(null, bot) } catch { /* 打不开就算了 */ }
+              return
+            }
             const groupRow = event.target.closest('[data-group]')
             if (groupRow) {
               const id = groupRow.getAttribute('data-group')
-              if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id)
-              box.innerHTML = render()
+              try { window.__openHiveWorkbench?.(id) } catch { /* 打不开就算了 */ }
             }
           })
           box.innerHTML = render()
