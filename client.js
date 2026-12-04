@@ -253,7 +253,13 @@ window.__ModuleLoader__.load({
               h('span', { key: 's', className: 's' }, String(bot.status || '')),
             ]))),
             h('div', { key: 'gh', className: 'hq-panel-head' }, [h('b', { key: 'b' }, '群'), h('span', { key: 's' }, `${groups.length}`)]),
-            h('div', { key: 'groups', style: { padding: '2px 8px 8px', overflow: 'auto' } }, groups.map(group => h('div', { key: group.name, className: 'hq-group' }, [
+            h('div', { key: 'groups', style: { padding: '2px 8px 8px', overflow: 'auto' } }, groups.map(group => h('div', {
+              key: group.name,
+              className: 'hq-group',
+              title: '点击在工作台打开',
+              style: { cursor: 'pointer' },
+              onClick: () => { window.open('/hive/ui#g=' + group.id, '_blank') },
+            }, [
               h('span', { key: 'n' }, group.name),
               h('span', { key: 'm' }, `${group.members} 人`),
             ]))),
