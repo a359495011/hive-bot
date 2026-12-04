@@ -97,7 +97,17 @@ export class GroupService {
   }
 
   /** 建群。成员按名字解析成 botId。 */
-  create({ name, members, avatar, tagline, protocol }) {
+  /** 打开与某个 Bot 的私聊：幂等，已存在直接返回。 */
+  openDm(bot) {
+    if (bot === undefined) throw new Error('私聊需要一个 Bot')
+    const existing = this.state().groups.find(group => group.kind === 'dm' && group.dmBotId === bot.id)
+    if (existing !== undefined) return existing
+    return this.create({
+      name: '· ' + bot.name, members: [bot.id], protocol: 'legacy', kind: 'dm', dmBotId: bot.id,
+    })
+  }
+
+  create({ name, members, avatar, tagline, protocol, kind, dmBotId }) {
     const state = this.state()
     const groupName = String(name ?? '').trim()
     if (groupName === '') throw new Error('群名不能为空')
@@ -122,6 +132,7 @@ export class GroupService {
       tagline: typeof tagline === 'string' ? tagline.slice(0, 20) : '',
       // 协议：v2 下 Bot 发言默认零唤醒（要委派必须显式 call）；legacy 保持旧行为。
       protocol: protocol === 'legacy' ? 'legacy' : 'v2',
+      ...(kind === 'dm' ? { kind: 'dm', dmBotId } : {}),
     }
     state.groups.push(group)
     this.store.save(state)

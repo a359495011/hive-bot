@@ -760,6 +760,13 @@ export function apply(ctx, config = {}) {
                   })
                 }
                 // V2 本地市场安装口：只回环；不带面板 token，供 Web UI 直接点安装。
+                if (url.pathname === '/hive/dm/open') {
+                  const body = await readJsonBody(req)
+                  const bot = body?.bot === undefined ? undefined : bots.find(body.bot)
+                  if (bot === undefined) return panelReply(res, 404, { ok: false, message: '没有这个 Bot' })
+                  const group = groups.openDm(bot)
+                  return panelReply(res, 200, { ok: true, group })
+                }
                 if (url.pathname === '/hive/secrets/add') {
                   const body = await readJsonBody(req)
                   const saved = secrets.add({
@@ -869,7 +876,11 @@ export function apply(ctx, config = {}) {
               if (url.pathname === '/hive/market') return panelReply(res, 200, marketPayload())
               if (url.pathname === '/hive/shell/state') return panelReply(res, 200, shellState())
               // 极简创世界面：群列表 / 群历史 / 页面本体
-              if (url.pathname === '/hive/groups') return panelReply(res, 200, { ok: true, groups: groups.list() })
+              if (url.pathname === '/hive/groups') {
+                const wantDm = url.searchParams.get('kind') === 'dm'
+                const list = groups.list().filter(group => (wantDm ? group.kind === 'dm' : group.kind !== 'dm'))
+                return panelReply(res, 200, { ok: true, groups: list })
+              }
               if (url.pathname === '/hive/groups/log') {
                 const groupKey = url.searchParams.get('group') ?? ''
                 const limit = Math.min(Math.max(Number(url.searchParams.get('limit') ?? 60) || 60, 1), 200)
