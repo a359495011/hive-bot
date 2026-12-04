@@ -469,6 +469,12 @@ window.__ModuleLoader__.load({
           if (!data || data.type !== 'hive:open-session') return
           const reply = (ok, error) => {
             try { event.source?.postMessage({ type: 'hive:open-session-result', ok, error }, '*') } catch { /* 回不去就算了 */ }
+            // 切换成功后关掉浮层，否则用户仍停在 iframe 页面，看不到会话已经切了
+            if (ok) { try { document.getElementById('hive-wb')?.style && (document.getElementById('hive-wb').style.display = 'none') } catch { /* 没有浮层就算了 */ } }
+          }
+          if (data.type === 'hive:close-overlay') {
+            try { const layer = document.getElementById('hive-wb'); if (layer) layer.style.display = 'none' } catch { /* 没有浮层 */ }
+            return
           }
           const sid = data.sessionId
           if (typeof sid !== 'string' || sid.trim() === '') { reply(false, 'sessionId 必须是非空字符串'); return }

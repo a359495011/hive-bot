@@ -212,7 +212,12 @@ async function openMemberSession(name) {
 
 window.addEventListener('message', event => {
   const d = event.data
-  if (d?.type === 'hive:open-session-result' && d.ok === false) {
+  if (d?.type === 'hive:open-session-result') {
+    if (d.ok) {
+      // 已切到原生会话：请宿主把浮层收起来，用户才看得见
+      window.parent.postMessage({ type: 'hive:close-overlay' }, '*')
+      return
+    }
     alert('切换会话失败：' + (d.error || '未知原因'))
   }
 })
