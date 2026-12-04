@@ -14,6 +14,7 @@
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { writeFileAtomic } from './atomic.js'
 import { dirname, join } from 'node:path'
 
 const SCHEMA_VERSION = 1
@@ -41,8 +42,7 @@ export class KnowledgeStore {
 
   save() {
     try {
-      mkdirSync(dirname(this.path), { recursive: true })
-      writeFileSync(this.path, JSON.stringify(this.state, null, 2), 'utf8')
+      writeFileAtomic(this.path, JSON.stringify(this.state, null, 2))
     } catch (error) {
       this.log.warn('知识库落盘失败：%s', String(error))
     }

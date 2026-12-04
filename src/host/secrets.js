@@ -8,6 +8,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs'
+import { writeFileAtomic } from './atomic.js'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 
@@ -49,9 +50,8 @@ export class SecretStore {
   }
 
   save() {
-    mkdirSync(dirname(this.file), { recursive: true })
     const body = JSON.stringify({ version: 1, secrets: [...this.values.values()] }, null, 2)
-    writeFileSync(this.file, body, { encoding: 'utf8', mode: 0o600 })
+    writeFileAtomic(this.file, body, { mode: 0o600 })
     try { chmodSync(this.file, 0o600) } catch { /* Windows 上尽力 */ }
   }
 
