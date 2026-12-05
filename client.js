@@ -606,10 +606,39 @@ window.__ModuleLoader__.load({
               }, '切换至 DSH 主界面')),
             h('div', { style: { flex: 1, minHeight: 0 } }, h(TeamSidebar, {})))
         }
-        let hiveSidebarDispose = null
+        // 品牌行替换：顶部放「HiveBot + 切换至 DSH 主界面」，保证任何状态下都能切回
+        let hiveBrandDispose = null
+        const brandComponent = () => h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, padding: '2px 4px' } },
+          h('span', { style: { fontWeight: 800, fontSize: 13, letterSpacing: 0.3 } }, 'HiveBot'),
+          h('button', {
+            style: { marginLeft: 6, fontSize: 10, border: '1px solid #e6e1d6', background: '#fff', borderRadius: 999, padding: '1px 8px', cursor: 'pointer' },
+            onClick: () => {
+              try { localStorage.setItem(SURFACE_KEY, 'agent') } catch { /* 忽略 */ }
+              unmountHiveSidebar()
+            },
+          }, '切换至 DSH'))
+        const mountHiveBrand = () => {
+          if (hiveBrandDispose) return
+          try {
+            hiveBrandDispose = ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({
+              name: 'sidebar.brand.name',
+              id: 'hive-brand',
+              priority: -100,
+            }, brandComponent))
+          } catch (error) {
+            console.warn('[hive] 品牌行替换失败：' + String(error?.message ?? error))
+            hiveBrandDispose = null
+          }
+        }
+        const unmountHiveBrand = () => {
+          try { hiveBrandDispose?.() } catch { /* 忽略 */ }
+          hiveBrandDispose = null
+        }
+
         const unmountHiveSidebar = () => {
           try { hiveSidebarDispose?.() } catch (error) { console.warn('[hive] 卸载左栏失败：' + String(error?.message ?? error)) }
           hiveSidebarDispose = null
+          unmountHiveBrand()
         }
         const mountHiveSidebar = () => {
           if (hiveSidebarDispose) return
@@ -625,6 +654,7 @@ window.__ModuleLoader__.load({
                 unmountHiveSidebar()
               },
             })))
+            mountHiveBrand()
           } catch (error) {
             console.warn('[hive] 挂载左栏失败：' + String(error?.message ?? error))
             hiveSidebarDispose = null
