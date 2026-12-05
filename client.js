@@ -721,11 +721,18 @@ window.__ModuleLoader__.load({
               }, '＋')),
             h('div', { style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } }, null,
               h('div', { style: { flex: 1, minHeight: 0, overflow: 'auto' } }, h(HiveTeamTree, { openSession: sid => { try { if (sid) ctx.uiWorkspace?.openSession?.(sid) } catch (e) { console.warn('[hive] 开会话失败：' + String(e?.message ?? e)) } } }))),
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderTop: '1px solid #e8e3d8' } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderTop: '1px solid #e8e3d8' } },
               h('button', {
-                style: { flex: 1, fontSize: 11, border: '1px solid #e6e1d6', background: '#fff', borderRadius: 8, padding: '5px 8px', cursor: 'pointer' },
+                title: '设置（工作台）',
+                style: { width: 32, height: 32, borderRadius: '50%', border: '1px solid #e6e1d6', background: '#fff', cursor: 'pointer', fontSize: 14 },
+                onClick: () => { window.__openHiveApp?.() },
+              }, '⚙'),
+              h('button', {
+                title: '切换至 DSH 主界面',
+                style: { width: 32, height: 32, borderRadius: '50%', border: '1px solid #e6e1d6', background: '#fff', cursor: 'pointer', fontSize: 14 },
                 onClick: () => { try { onSwitch?.() } catch (e) { console.warn('[hive] 切换失败：' + String(e?.message ?? e)) } },
-              }, '⇄ 切换至 DSH 主界面')))
+              }, '⇄'),
+              h('span', { style: { fontSize: 11, opacity: 0.5, marginLeft: 'auto' } }, 'HiveBot')))
         }
         // 品牌行替换：只把名字换成 HiveBot（切换器在左下角）
         let hiveBrandDispose = null
