@@ -255,17 +255,16 @@ export class BotManager {
       const sessionId = created?.sessionId ?? created?.id
       if (typeof sessionId === 'string' && sessionId !== '') {
         bot.sessionId = sessionId
-        const handle = await this.ctx.agents.resume({
-          resumeSessionId: sessionId,
-          agentOptions: bot.model,
-          setup: agentCtx => {
-            this.installPersona(agentCtx, bot)
-            this.installTools(agentCtx, bot)
-          },
-        })
-        this.live.set(bot.id, handle)
+        // sessionController.create 已经建好会话；用 resolveAgent 拿 agent，
+        // 不能再 agents.resume（会报 already owned by an active write handle）
+        const resolved = await sc.resolveAgent(sessionId)
+        if (resolved?.error) throw new Error(String(resolved.error?.message ?? 'session unavailable'))
+        const agent = resolved?.agent
+        try { this.installPersona(agent, bot) } catch (error) { this.log.warn('人格注入失败：%s', String(error?.message ?? error)) }
+        try { this.installTools(agent, bot) } catch (error) { this.log.warn('工具注入失败：%s', String(error?.message ?? error)) }
+        this.live.set(bot.id, agent ?? { sessionId })
         this.log.info('Hive Bot 已就绪（工作区会话）：%s (%s)', bot.name, bot.sessionId)
-        return handle
+        return agent ?? { sessionId }
       }
     }
     const handle = await this.ctx.agents.create({
