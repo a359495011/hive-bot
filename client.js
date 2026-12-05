@@ -520,35 +520,9 @@ window.__ModuleLoader__.load({
         // 自测已完成（2026-12-05）：selection.set({sessionId}) 端到端可用，不再每次启动切换会话
         setTimeout(probeUiWorkspace, 2500)
 
-        // 多槽试验：每个候选槽塞一个带名字的小标签，看哪个真的渲染
-        const CANDIDATES = [
-          'sidebar.workspaces.directoryFlow',
-          'sidebar.session.row.leading',
-          'sidebar.workspaces.session.row.trailing',
-          'sidebar.workspaces.session.row.hover',
-          'sidebar.brand.mark',
-          'sidebar.brand.name',
-        ]
-        for (const slotName of CANDIDATES) {
-          try {
-            ctx.slots.inject(slotName, () => ctx.slots.register({
-              name: slotName,
-              id: 'hive-test-' + slotName.replace(/\./g, '-'),
-            }, () => h('span', { style: { fontSize: 10, background: '#e6f4ff', color: '#1d4ed8', padding: '1px 4px', borderRadius: 4 } }, slotName.split('.').slice(-1)[0].slice(0, 6))))
-          } catch (error) {
-            console.warn('[hive] 槽 ' + slotName + ' 注册失败：' + String(error?.message ?? error))
-          }
-        }
-
-        // 诊断：向 sidebar.workspaces 的子槽（会话行前）注入小圆点，验证子槽是否渲染
-        try {
-          ctx.slots.inject('sidebar.workspaces.session.row.leading', () => ctx.slots.register({
-            name: 'sidebar.workspaces.session.row.leading',
-            id: 'hive-dot-test',
-          }, () => h('span', { style: { width: 6, height: 6, borderRadius: '50%', background: '#e2734f', display: 'inline-block', marginRight: 4 } })))
-        } catch (error) {
-          console.warn('[hive] 子槽注册失败：' + String(error?.message ?? error))
-        }
+        // 槽位结论（2026-12-05 实测）：sidebar.workspaces 整树不归第三方；
+        // 可用的是 brand.mark/brand.name、session.row.leading、footer.action。
+        // 因此主入口用 footer；整栏替换这条路在当前宿主版本关闭。
 
         // 验证槽位系统：往 sidebar.footer.action 放一个小块（ds-bot 也用这个槽）
         try {
