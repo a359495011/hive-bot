@@ -606,8 +606,9 @@ window.__ModuleLoader__.load({
               }, '切换至 DSH 主界面')),
             h('div', { style: { flex: 1, minHeight: 0 } }, h(TeamSidebar, {})))
         }
-        // 品牌行替换：顶部放「HiveBot + 切换至 DSH 主界面」，保证任何状态下都能切回
+        // 品牌行替换：只把名字换成 HiveBot（切换器在左下角）
         let hiveBrandDispose = null
+        let hiveSidebarDispose = null
         const brandComponent = () => h('span', { style: { fontWeight: 800, fontSize: 13, letterSpacing: 0.3 } }, 'HiveBot')
         const mountHiveBrand = () => {
           if (hiveBrandDispose) return
