@@ -597,10 +597,43 @@ window.__ModuleLoader__.load({
           console.warn('[hive] footer 槽位注册失败：' + String(error?.message ?? error))
         }
 
-        // 【2026-12-05 决定：不接管 sidebar.workspaces】
-        // 实测：这个槽位与 DSH 原生工作区列表是同一座位，priority -100 会把整列顶掉，
-        // 主区选不到原生会话直接停在占位页（当天发生过两次）。
-        // 团队入口只走 sidebar.footer.action（底栏 HiveBot → 工作台），不侵入宿主列表。
+        // 左栏浮层（对标鱼鱼）：盖在原生侧栏上，不替换它，主区不会坏。
+        // 顶部有「切换」按钮收起，收起后左边留一条小竖条可再打开。
+        const SIDEBAR_KEY = 'hive.sidebar.open'
+        function HiveSidebarOverlay() {
+          const [open, setOpen] = React.useState(() => {
+            try { return localStorage.getItem(SIDEBAR_KEY) !== '0' } catch { return true }
+          })
+          const setAndSave = next => {
+            setOpen(next)
+            try { localStorage.setItem(SIDEBAR_KEY, next ? '1' : '0') } catch { /* 存不了就内存态 */ }
+          }
+          if (!open) {
+            return h('div', {
+              style: { position: 'fixed', left: 0, top: '45%', zIndex: 9000, background: '#e6f4ff', color: '#1d4ed8', padding: '10px 4px', borderRadius: '0 8px 8px 0', cursor: 'pointer', fontSize: 11, writingMode: 'vertical-rl' },
+              onClick: () => setAndSave(true),
+            }, 'HiveBot 团队')
+          }
+          return h('div', {
+            style: { position: 'fixed', left: 0, top: 0, bottom: 0, width: 300, zIndex: 9001, background: '#faf8f3', borderRight: '1px solid #e8e3d8', display: 'flex', flexDirection: 'column' },
+          },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, padding: '8px 10px', borderBottom: '1px solid #e8e3d8' } },
+              h('span', { style: { fontWeight: 600, fontSize: 12 } }, 'HiveBot'),
+              h('button', {
+                style: { marginLeft: 'auto', fontSize: 11, border: '1px solid #e6e1d6', background: '#fff', borderRadius: 6, padding: '2px 8px', cursor: 'pointer' },
+                onClick: () => setAndSave(false),
+              }, '切换至 DSH 主界面')),
+            h('div', { style: { flex: 1, minHeight: 0 } }, h(TeamSidebar, {})))
+        }
+        try {
+          ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+            name: 'shell.overlay',
+            id: 'hive-sidebar',
+            order: 20,
+          }, () => h(HiveSidebarOverlay, {})))
+        } catch (error) {
+          console.warn('[hive] 左栏浮层注册失败：' + String(error?.message ?? error))
+        }
 
 
         // 探针：看这个槽位里注册了谁（判断注入是否真的生效）
