@@ -50,7 +50,7 @@ const VERSION = '0.3.0'
 export const name = 'hive-bot'
 
 /** Bot 管理要用 Agent 注册表与工具注册表。 */
-export const inject = ['tools', 'agents']
+export const inject = ['tools', 'agents', 'sessionController']
 
 export const Config = z.object({
   enabled: z.boolean().default(true).description('是否启用 Hive'),
