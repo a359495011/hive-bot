@@ -247,6 +247,27 @@ export class BotManager {
 
   /** 起一个 Agent（新会话路径）。 */
   async spawn(bot) {
+    // 关键：会话必须用 sessionController.create 建，才会出现在 DSH 工作区会话列表里
+    // （ctx.agents.create 建的会话不在列表，界面上点成员也跳不过去）。
+    const sc = this.ctx.sessionController
+    if (typeof sc?.create === 'function') {
+      const created = await sc.create({ cwd: this.defaults.cwd })
+      const sessionId = created?.sessionId ?? created?.id
+      if (typeof sessionId === 'string' && sessionId !== '') {
+        bot.sessionId = sessionId
+        const handle = await this.ctx.agents.resume({
+          resumeSessionId: sessionId,
+          agentOptions: bot.model,
+          setup: agentCtx => {
+            this.installPersona(agentCtx, bot)
+            this.installTools(agentCtx, bot)
+          },
+        })
+        this.live.set(bot.id, handle)
+        this.log.info('Hive Bot 已就绪（工作区会话）：%s (%s)', bot.name, bot.sessionId)
+        return handle
+      }
+    }
     const handle = await this.ctx.agents.create({
       sessionId: bot.sessionId,
       meta: { cwd: this.defaults.cwd },
