@@ -584,56 +584,60 @@ window.__ModuleLoader__.load({
             title: '打开 / 收起 HiveBot 工作台',
             onClick: () => {
               try {
-                const layer = document.getElementById('hive-wb')
-                if (layer && layer.style.display !== 'none') {
-                  layer.style.display = 'none'
-                  return
-                }
+                if (typeof window.__enterHiveSurface === 'function') { window.__enterHiveSurface(); return }
                 window.__openHiveApp?.()
-              } catch (e) { console.warn('[hive] 切换工作台失败：' + String(e?.message ?? e)) }
+              } catch (e) { console.warn('[hive] 切回团队栏失败：' + String(e?.message ?? e)) }
             },
           }, 'HiveBot')))
         } catch (error) {
           console.warn('[hive] footer 槽位注册失败：' + String(error?.message ?? error))
         }
 
-        // 左栏浮层（对标鱼鱼）：盖在原生侧栏上，不替换它，主区不会坏。
-        // 顶部有「切换」按钮收起，收起后左边留一条小竖条可再打开。
-        const SIDEBAR_KEY = 'hive.sidebar.open'
-        function HiveSidebarOverlay() {
-          const [open, setOpen] = React.useState(() => {
-            try { return localStorage.getItem(SIDEBAR_KEY) !== '0' } catch { return true }
-          })
-          const setAndSave = next => {
-            setOpen(next)
-            try { localStorage.setItem(SIDEBAR_KEY, next ? '1' : '0') } catch { /* 存不了就内存态 */ }
-          }
-          if (!open) {
-            return h('div', {
-              style: { position: 'fixed', left: 0, top: '45%', zIndex: 9000, background: '#e6f4ff', color: '#1d4ed8', padding: '10px 4px', borderRadius: '0 8px 8px 0', cursor: 'pointer', fontSize: 11, writingMode: 'vertical-rl' },
-              onClick: () => setAndSave(true),
-            }, 'HiveBot 团队')
-          }
-          return h('div', {
-            style: { position: 'fixed', left: 0, top: 0, bottom: 0, width: 300, zIndex: 9001, background: '#faf8f3', borderRight: '1px solid #e8e3d8', display: 'flex', flexDirection: 'column' },
-          },
+        // 左栏接管（对标鱼鱼）：bot 模式 = 我们的团队栏；agent 模式 = 原生 DSH。
+        // 关键：模式存 localStorage，切换时真正卸载/挂载，主区不会锁死。
+        const SURFACE_KEY = 'hive.surface'
+        function HiveSidebarPanel({ onSwitch }) {
+          return h('div', { style: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 } },
             h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, padding: '8px 10px', borderBottom: '1px solid #e8e3d8' } },
-              h('span', { style: { fontWeight: 600, fontSize: 12 } }, 'HiveBot'),
+              h('span', { style: { fontWeight: 700, fontSize: 12 } }, 'HiveBot'),
               h('button', {
                 style: { marginLeft: 'auto', fontSize: 11, border: '1px solid #e6e1d6', background: '#fff', borderRadius: 6, padding: '2px 8px', cursor: 'pointer' },
-                onClick: () => setAndSave(false),
+                onClick: () => { try { onSwitch?.() } catch (e) { console.warn('[hive] 切换失败：' + String(e?.message ?? e)) } },
               }, '切换至 DSH 主界面')),
             h('div', { style: { flex: 1, minHeight: 0 } }, h(TeamSidebar, {})))
         }
-        try {
-          ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-            name: 'shell.overlay',
-            id: 'hive-sidebar',
-            order: 20,
-          }, () => h(HiveSidebarOverlay, {})))
-        } catch (error) {
-          console.warn('[hive] 左栏浮层注册失败：' + String(error?.message ?? error))
+        let hiveSidebarDispose = null
+        const unmountHiveSidebar = () => {
+          try { hiveSidebarDispose?.() } catch (error) { console.warn('[hive] 卸载左栏失败：' + String(error?.message ?? error)) }
+          hiveSidebarDispose = null
         }
+        const mountHiveSidebar = () => {
+          if (hiveSidebarDispose) return
+          try {
+            hiveSidebarDispose = ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register({
+              name: 'sidebar.workspaces',
+              id: 'hive-teams',
+              // 越小越优先（与宿主原生列表同座位，需压过它）
+              priority: -100,
+            }, () => h(HiveSidebarPanel, {
+              onSwitch: () => {
+                try { localStorage.setItem(SURFACE_KEY, 'agent') } catch { /* 存不了就内存态 */ }
+                unmountHiveSidebar()
+              },
+            })))
+          } catch (error) {
+            console.warn('[hive] 挂载左栏失败：' + String(error?.message ?? error))
+            hiveSidebarDispose = null
+          }
+        }
+        // 给底栏入口用：切回 bot 模式并重新挂载
+        window.__enterHiveSurface = () => {
+          try { localStorage.setItem(SURFACE_KEY, 'bot') } catch { /* 忽略 */ }
+          mountHiveSidebar()
+        }
+        try {
+          if ((localStorage.getItem(SURFACE_KEY) ?? 'bot') !== 'agent') mountHiveSidebar()
+        } catch { mountHiveSidebar() }
 
 
         // 探针：看这个槽位里注册了谁（判断注入是否真的生效）
