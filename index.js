@@ -958,11 +958,16 @@ export function apply(ctx, config = {}) {
                   const members = Array.isArray(group.members) ? group.members.map(String) : []
                   const lead = members.length > 0 ? bots.find(members[0]) : undefined
                   let last = ''
+                  let lastAt = 0
                   try {
+                    // groups.history() 返回 { group, messages }，不是数组——按数组取尾部永远是空
                     const h = groups.history(group.id, 1)
-                    const tail = Array.isArray(h) && h.length > 0 ? h[h.length - 1] : undefined
+                    const list = Array.isArray(h) ? h : Array.isArray(h?.messages) ? h.messages : []
+                    const tail = list.length > 0 ? list[list.length - 1] : undefined
                     last = String(tail?.text ?? '').replace(/\s+/g, ' ').slice(0, 24)
-                  } catch { last = '' }
+                    const at = tail?.createdAt
+                    lastAt = typeof at === 'number' ? at : (at ? Date.parse(at) || 0 : 0)
+                  } catch { last = ''; lastAt = 0 }
                   return {
                     id: group.id,
                     name: group.name,
@@ -974,9 +979,15 @@ export function apply(ctx, config = {}) {
                     }),
                     sessionId: lead?.sessionId ?? '',
                     last,
+                    lastAt,
                   }
                 })
-                return panelReply(res, 200, { ok: true, teams })
+                const chief = bots.state.bots.find(bot => bot.name === '合衍主脑')
+                return panelReply(res, 200, {
+                  ok: true,
+                  teams,
+                  chief: { name: chief?.name ?? '合衍主脑', sessionId: chief?.sessionId ?? '', status: chief?.status ?? 'idle' },
+                })
               }
               if (url.pathname === '/hive/debug/dom') {
                 try {

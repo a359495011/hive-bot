@@ -601,6 +601,7 @@ window.__ModuleLoader__.load({
           const [openIds, setOpenIds] = React.useState(() => new Set())
           const [filtering, setFiltering] = React.useState(false)
           const [keyword, setKeyword] = React.useState('')
+          const [chief, setChief] = React.useState({ name: '合衍主脑', sessionId: '' })
           React.useEffect(() => {
             let alive = true
             const load = () => fetch('/hive/sidebar.json', { headers: { accept: 'application/json' } })
@@ -608,6 +609,7 @@ window.__ModuleLoader__.load({
               .then(data => {
                 if (!alive || !Array.isArray(data?.teams)) return
                 setTeams(data.teams)
+                if (data?.chief) setChief(data.chief)
                 setOpenIds(prev => (prev.size > 0 ? prev : new Set([data.teams[0]?.id].filter(Boolean))))
               })
               .catch(() => {})
@@ -644,9 +646,13 @@ window.__ModuleLoader__.load({
           })
           return h('div', { style: { padding: '0 6px 8px' } },
             // 主脑卡
-            h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '10px 0 12px' } },
+            h('div', {
+              style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '10px 0 12px', cursor: 'pointer' },
+              title: '打开' + chief.name + '的会话',
+              onClick: () => openSession(chief.sessionId),
+            },
               h('span', { style: { width: 62, height: 62, borderRadius: 18, background: 'linear-gradient(135deg,#a9ddf7,#5aa8e0)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 32 } }, '🐳'),
-              h('div', { style: { fontWeight: 800, fontSize: 14, letterSpacing: 0.6 } }, 'HIVEBOT'),
+              h('div', { style: { fontWeight: 800, fontSize: 14, letterSpacing: 0.6 } }, chief.name),
               h('div', { style: { fontSize: 11, background: '#e9e5d9', color: '#6f6b60', borderRadius: 999, padding: '2px 10px' } }, '总协调主管')),
             h('div', { style: { fontSize: 11, opacity: 0.55, margin: '2px 8px 4px' } }, '最近'),
             ...recent.map(team => h('div', {
