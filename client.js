@@ -484,37 +484,30 @@ window.__ModuleLoader__.load({
           if (typeof sid !== 'string' || sid.trim() === '') { reply(false, 'sessionId 必须是非空字符串'); return }
           const sel = ctx.uiWorkspace?.selection
           const snapOf = () => { try { return String(sel?.getSnapshot?.()?.sessionId ?? '') } catch { return '' } }
-          const prev = snapOf()
-          // 首选 openSession（原型链上的方法，真正导航）
-          if (typeof ctx.uiWorkspace?.openSession === 'function') {
+          const before = snapOf()
+          const hasOpen = typeof ctx.uiWorkspace?.openSession === 'function'
+          const trace = { probe: 'switch', sid, before, hasOpen, after: '', err: '' }
+          const report = () => {
+            try {
+              fetch('/hive/debug/dom?payload=' + encodeURIComponent(JSON.stringify(trace)), { headers: { accept: 'application/json' } }).catch(() => {})
+            } catch { /* 探针失败 */ }
+          }
+          if (hasOpen) {
             try {
               ctx.uiWorkspace.openSession(sid)
-              const now = snapOf()
-              if (now === sid || now === '') { reply(true); return }
-              if (typeof sel?.set === 'function') sel.set({ sessionId: sid })
-              const after = snapOf()
-              reply(after === sid, after === sid ? undefined : `未能切换到该会话（实际 ${after || '空'}）`)
+              trace.after = snapOf()
+              report()
+              reply(trace.after === sid, trace.after === sid ? undefined : `切了但快照仍是 ${trace.after || '空'}（期望 ${sid}）`)
               return
             } catch (error) {
-              reply(false, String(error?.message ?? error))
+              trace.err = String(error?.message ?? error)
+              report()
+              reply(false, trace.err)
               return
             }
           }
-          if (typeof sel?.set !== 'function') { reply(false, '宿主不支持切会话（缺少 openSession/selection.set）'); return }
-          try {
-            sel.set({ sessionId: sid })
-          } catch (error) {
-            if (prev !== '') { try { sel.set({ sessionId: prev }) } catch { /* 回滚失败 */ } }
-            reply(false, String(error?.message ?? error))
-            return
-          }
-          const now = snapOf()
-          if (now !== sid) {
-            if (prev !== '') { try { sel.set({ sessionId: prev }) } catch { /* 回滚失败 */ } }
-            reply(false, `未能切换到该会话（期望 ${sid}，实际 ${now || '空'}），已恢复原选中`)
-            return
-          }
-          reply(true)
+          reply(false, '宿主没有 openSession')
+          return
         })
 
         // 自测已完成（2026-12-05）：selection.set({sessionId}) 端到端可用，不再每次启动切换会话
