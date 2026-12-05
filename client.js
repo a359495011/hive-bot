@@ -501,8 +501,25 @@ window.__ModuleLoader__.load({
           }
           trace.listed = listed
           if (!listed) {
+            // 会话属于别的工作区：用 openWorkspaceSession 直接跳过去
+            const openWs = ctx.uiWorkspace?.openWorkspaceSession
+            if (typeof openWs === 'function') {
+              try {
+                openWs(sid)
+                trace.after = snapOf()
+                trace.err = 'via openWorkspaceSession'
+                report()
+                reply(trace.after === sid, trace.after === sid ? undefined : `已尝试跨工作区打开，快照为 ${trace.after || '空'}`)
+                return
+              } catch (error) {
+                trace.err = 'openWorkspaceSession: ' + String(error?.message ?? error)
+                report()
+                reply(false, trace.err)
+                return
+              }
+            }
             report()
-            reply(false, '这个会话不在当前工作区的会话列表里（可能属于别的工作区或已被删除）')
+            reply(false, '这个会话不在当前工作区的会话列表里，且宿主没有 openWorkspaceSession')
             return
           }
           if (hasOpen) {
