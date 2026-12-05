@@ -102,7 +102,9 @@ export function apply(ctx, config = {}) {
 
   const selection = ctx.get('agentDefaultModel')?.currentSelection?.()
   const defaults = {
-    cwd: store.workspace,
+    // Bot 会话的 cwd 决定它属于哪个 DSH 工作区。指向当前工作区，会话才会出现在侧栏列表里，
+    // 点成员才能被 openSession 打开（否则界面只能跳到默认页）。可用 HIVE_BOT_CWD 覆盖。
+    cwd: process.env.HIVE_BOT_CWD ?? process.cwd(),
     model: {
       ...selection,
       ...config.defaultProvider !== undefined ? { provider: config.defaultProvider } : {},
