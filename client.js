@@ -599,19 +599,42 @@ window.__ModuleLoader__.load({
         function HiveTeamTree({ openSession }) {
           const [teams, setTeams] = React.useState([])
           const [openIds, setOpenIds] = React.useState(() => new Set())
+          const [filtering, setFiltering] = React.useState(false)
+          const [keyword, setKeyword] = React.useState('')
           React.useEffect(() => {
             let alive = true
             const load = () => fetch('/hive/sidebar.json', { headers: { accept: 'application/json' } })
               .then(r => r.json())
-              .then(data => { if (alive && Array.isArray(data?.teams)) setTeams(data.teams) })
+              .then(data => {
+                if (!alive || !Array.isArray(data?.teams)) return
+                setTeams(data.teams)
+                setOpenIds(prev => (prev.size > 0 ? prev : new Set([data.teams[0]?.id].filter(Boolean))))
+              })
               .catch(() => {})
             load()
             const timer = setInterval(load, 6000)
             return () => { alive = false; clearInterval(timer) }
           }, [])
-          const recent = teams.slice(0, 3)
-          return h('div', { style: { padding: '4px 6px' } },
-            h('div', { style: { fontSize: 11, opacity: 0.55, margin: '6px 8px' } }, '最近'),
+          const shown = keyword.trim() === ''
+            ? teams
+            : teams.filter(t => String(t.name).includes(keyword) || (t.memberList ?? []).some(m => String(m.name).includes(keyword)))
+          const recent = shown.slice(0, 3)
+          const PALETTE = ['#e2734f', '#4fa3e2', '#57b894', '#c98a5b', '#8a6fd1', '#d0637f', '#5b8c6a', '#b08a3e']
+          const colorOf = name => {
+            let hash = 0
+            for (let i = 0; i < name.length; i += 1) hash = (hash * 31 + name.charCodeAt(i)) % 997
+            return PALETTE[hash % PALETTE.length]
+          }
+          const avatar = (name, size) => h('span', {
+            style: { width: size, height: size, borderRadius: '50%', background: colorOf(String(name)), color: '#fff', fontSize: size * 0.44, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' },
+          }, String(name).slice(-1))
+          return h('div', { style: { padding: '0 6px 8px' } },
+            // 主脑卡
+            h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '10px 0 12px' } },
+              h('span', { style: { width: 62, height: 62, borderRadius: 18, background: 'linear-gradient(135deg,#a9ddf7,#5aa8e0)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 32 } }, '🐳'),
+              h('div', { style: { fontWeight: 800, fontSize: 14, letterSpacing: 0.6 } }, 'HIVEBOT'),
+              h('div', { style: { fontSize: 11, background: '#e9e5d9', color: '#6f6b60', borderRadius: 999, padding: '2px 10px' } }, '总协调主管')),
+            h('div', { style: { fontSize: 11, opacity: 0.55, margin: '2px 8px 4px' } }, '最近'),
             ...recent.map(team => h('div', {
               key: 'r-' + team.id,
               style: { padding: '6px 8px', borderRadius: 8, cursor: 'pointer' },
@@ -620,7 +643,7 @@ window.__ModuleLoader__.load({
               h('div', { style: { fontWeight: 600, fontSize: 13 } }, team.name),
               h('div', { style: { fontSize: 11, opacity: 0.6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, team.last || '（还没有消息）'))),
             h('div', { style: { fontSize: 11, opacity: 0.55, margin: '10px 8px 4px' } }, '团队'),
-            ...teams.map(team => {
+            ...shown.map(team => {
               const expanded = openIds.has(team.id)
               return h('div', { key: team.id },
                 h('div', {
@@ -638,11 +661,14 @@ window.__ModuleLoader__.load({
                   h('span', { style: { opacity: 0.5, fontSize: 11 } }, String(team.count ?? 0))),
                 expanded ? (team.memberList ?? []).map(m => h('div', {
                   key: m.name,
-                  style: { display: 'flex', alignItems: 'center', gap: 8, padding: '4px 8px 4px 26px', cursor: 'pointer' },
+                  style: { display: 'flex', alignItems: 'center', gap: 8, padding: '5px 8px 5px 24px', cursor: 'pointer', borderRadius: 8 },
                   onClick: () => openSession(m.sessionId),
                 },
-                  h('span', { style: { width: 22, height: 22, borderRadius: 6, background: '#eef4fa', color: '#2f6f9f', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11 } }, String(m.name).slice(0, 1)),
-                  h('span', { style: { fontSize: 12.5 } }, m.name))) : null)
+                  avatar(m.name, 24),
+                  h('div', { style: { flex: 1, minWidth: 0 } },
+                    h('div', { style: { fontSize: 12.5, fontWeight: 600, color: colorOf(String(m.name)) } }, m.name),
+                    h('div', { style: { fontSize: 10.5, opacity: 0.6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, team.name)),
+                  h('span', { style: { width: 6, height: 6, borderRadius: '50%', background: '#3aa675', flex: 'none' } }))) : null)
             }))
         }
         function HiveSidebarPanel({ onSwitch }) {
@@ -662,7 +688,17 @@ window.__ModuleLoader__.load({
           },
             h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px 6px' } },
               h('span', { style: { width: 26, height: 26, borderRadius: 8, background: 'linear-gradient(135deg,#7fc9f0,#3d8fd0)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15 } }, '🐳'),
-              h('span', { style: { fontWeight: 800, fontSize: 14 } }, 'HiveBot')),
+              h('span', { style: { fontWeight: 800, fontSize: 14 } }, 'HiveBot'),
+              h('button', {
+                title: 'AI团队编制',
+                style: { marginLeft: 'auto', width: 26, height: 26, borderRadius: '50%', border: '1px solid #e6e1d6', background: '#fff', cursor: 'pointer' },
+                onClick: () => { window.location.href = '/hive/market/page' },
+              }, '🗂'),
+              h('button', {
+                title: '工作台',
+                style: { width: 26, height: 26, borderRadius: '50%', border: '1px solid #e6e1d6', background: '#fff', cursor: 'pointer' },
+                onClick: () => { window.__openHiveApp?.() },
+              }, '＋')),
             h('div', { style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } }, null,
               h('div', { style: { flex: 1, minHeight: 0, overflow: 'auto' } }, h(HiveTeamTree, { openSession: sid => { try { if (sid) ctx.uiWorkspace?.openSession?.(sid) } catch (e) { console.warn('[hive] 开会话失败：' + String(e?.message ?? e)) } } }))),
             h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderTop: '1px solid #e8e3d8' } },
