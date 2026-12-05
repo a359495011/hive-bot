@@ -468,7 +468,7 @@ window.__ModuleLoader__.load({
           } catch (e) { /* 探针失败不影响功能 */ }
         }
         // iframe（/hive/app）→ 宿主的桥：点成员/团队时由页面发消息，这里真正切会话
-        window.addEventListener('message', event => {
+        window.addEventListener('message', async event => {
           const data = event?.data
           if (!data || (data.type !== 'hive:open-session' && data.type !== 'hive:close-overlay')) return
           const reply = (ok, error) => {
@@ -486,11 +486,24 @@ window.__ModuleLoader__.load({
           const snapOf = () => { try { return String(sel?.getSnapshot?.()?.sessionId ?? '') } catch { return '' } }
           const before = snapOf()
           const hasOpen = typeof ctx.uiWorkspace?.openSession === 'function'
-          const trace = { probe: 'switch', sid, before, hasOpen, after: '', err: '' }
+          const trace = { probe: 'switch', sid, before, hasOpen, listed: null, after: '', err: '' }
           const report = () => {
             try {
               fetch('/hive/debug/dom?payload=' + encodeURIComponent(JSON.stringify(trace)), { headers: { accept: 'application/json' } }).catch(() => {})
             } catch { /* 探针失败 */ }
+          }
+          // 关键：ds-bot 会先确认这个会话在 sessions.list 里；不在就刷新一次再判
+          const byId = () => { try { return ctx.sessions?.list?.getSnapshot?.()?.byId ?? {} } catch { return {} } }
+          let listed = byId()[sid] !== undefined
+          if (!listed) {
+            try { await ctx.sessions?.refresh?.() } catch { /* 刷新失败继续判 */ }
+            listed = byId()[sid] !== undefined
+          }
+          trace.listed = listed
+          if (!listed) {
+            report()
+            reply(false, '这个会话不在当前工作区的会话列表里（可能属于别的工作区或已被删除）')
+            return
           }
           if (hasOpen) {
             try {
