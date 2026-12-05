@@ -526,7 +526,10 @@ window.__ModuleLoader__.load({
             name: 'sidebar.footer.action',
             id: 'hive-footer-test',
             order: -300,
-          }, () => h('div', { style: { padding: '4px 8px', fontSize: 11, background: '#e6f4ff', borderRadius: 6 } }, 'HiveBot')))
+          }, () => h('div', {
+            style: { padding: '4px 8px', fontSize: 11, background: '#e6f4ff', borderRadius: 6, cursor: 'pointer' },
+            onClick: () => { try { window.__openHiveApp?.() } catch (e) { console.warn('[hive] 打开工作台失败：' + String(e?.message ?? e)) } },
+          }, 'HiveBot')))
         } catch (error) {
           console.warn('[hive] footer 槽位注册失败：' + String(error?.message ?? error))
         }
