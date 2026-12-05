@@ -102,9 +102,10 @@ export function apply(ctx, config = {}) {
 
   const selection = ctx.get('agentDefaultModel')?.currentSelection?.()
   const defaults = {
-    // Bot 会话的 cwd 决定它属于哪个 DSH 工作区。指向当前工作区，会话才会出现在侧栏列表里，
-    // 点成员才能被 openSession 打开（否则界面只能跳到默认页）。可用 HIVE_BOT_CWD 覆盖。
-    cwd: process.env.HIVE_BOT_CWD ?? process.cwd(),
+    // Bot 会话的 cwd 决定它属于哪个 DSH 工作区。必须是当前界面打开的那个工作区根目录，
+    // 否则会话不会出现在侧栏列表，点成员也跳不过去。
+    // 优先级：HIVE_BOT_CWD 环境变量 > 插件配置 botCwd > D:\deepseekH
+    cwd: process.env.HIVE_BOT_CWD ?? config.botCwd ?? 'D:\\deepseekH',
     model: {
       ...selection,
       ...config.defaultProvider !== undefined ? { provider: config.defaultProvider } : {},
