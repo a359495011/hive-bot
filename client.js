@@ -392,7 +392,7 @@ window.__ModuleLoader__.load({
             }
           }
           const recent = teams.slice(0, 3)
-          return h('div', { style: { padding: '8px 6px', fontSize: 13, height: '100%', overflow: 'auto' } },
+          return h('div', { style: { padding: '8px 6px', fontSize: 13, minHeight: 240, background: '#fff7e6', border: '1px solid #f0c987', borderRadius: 8, overflow: 'auto' } },
             h('div', { style: { fontWeight: 700, fontSize: 12, opacity: 0.7, padding: '0 8px 6px' } }, 'HiveBot 团队'),
             h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '10px 0 12px' } },
               h('img', { src: '/hive/assets/avatar-whale-final.png', style: { width: 52, height: 52, borderRadius: 14, objectFit: 'cover' } }),
