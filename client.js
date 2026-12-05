@@ -523,26 +523,29 @@ window.__ModuleLoader__.load({
         try {
           const existing = ctx.slots.entries?.('sidebar.workspaces') ?? []
           const maxPriority = existing.reduce((max, e) => Math.max(max, Number(e?.priority ?? 0)), 0)
-          ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register({
-            name: 'sidebar.workspaces',
-            id: 'hive-teams',
-            priority: maxPriority + 10,
-          }, () => h(TeamSidebar, {})))
+          ctx.slots.inject('sidebar.workspaces', () => {
+            try {
+              fetch('/hive/debug/dom?payload=' + encodeURIComponent(JSON.stringify({ probe: 'inject-fired' })), { headers: { accept: 'application/json' } }).catch(() => {})
+            } catch { /* 探针失败不影响功能 */ }
+            return ctx.slots.register({
+              name: 'sidebar.workspaces',
+              id: 'hive-teams',
+              priority: maxPriority + 10,
+            }, () => h(TeamSidebar, {}))
+          })
         } catch (error) {
           console.warn('[hive] 槽位注册失败：' + String(error?.message ?? error))
         }
         // 探针：看这个槽位里注册了谁（判断注入是否真的生效）
         setTimeout(() => {
           try {
-            const entries = ctx.slots.entries?.('sidebar.workspaces') ?? []
-            const detail = entries.map(e => {
-              const keys = e && typeof e === 'object' ? Object.keys(e).join(',') : String(e)
-              return String(e?.id ?? e?.key ?? '?') + '[' + keys + ']'
-            }).join(' || ').slice(0, 500)
+            const entries = ctx.slots.entries?.('sidebar.workspaces')
+            const dump = (() => { try { return JSON.stringify(entries ?? null).slice(0, 900) } catch (e) { return 'ERR:' + String(e?.message ?? e) } })()
             const payload = encodeURIComponent(JSON.stringify({
               probe: 'slots',
-              entries: detail,
-              count: entries.length,
+              entriesType: typeof entries,
+              entriesCount: Array.isArray(entries) ? entries.length : null,
+              dump,
             }))
             fetch('/hive/debug/dom?payload=' + payload, { headers: { accept: 'application/json' } }).catch(() => {})
           } catch (e) { /* 探针失败不影响功能 */ }
