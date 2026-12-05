@@ -582,7 +582,9 @@ window.__ModuleLoader__.load({
             return ctx.slots.register({
               name: 'sidebar.workspaces',
               id: 'hive-teams',
-              priority: maxPriority + 1000,
+              // 实测（对标 yuyu-bot BOT_PRIORITY=-100）：槽位 priority 越小越优先。
+              // 之前用 +1000 等于把自己排到最后，所以一直不显示。
+              priority: -100,
             }, () => h(TeamSidebar, {}))
           })
         } catch (error) {
