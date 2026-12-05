@@ -610,6 +610,19 @@ window.__ModuleLoader__.load({
         let hiveBrandDispose = null
         let hiveSidebarDispose = null
         const brandComponent = () => h('span', { style: { fontWeight: 800, fontSize: 13, letterSpacing: 0.3 } }, 'HiveBot')
+        const brandMarkComponent = () => h('span', { style: { display: 'flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, borderRadius: 8, background: 'linear-gradient(135deg,#7fc9f0,#3d8fd0)', color: '#fff', fontSize: 15 } }, '🐳')
+        const mountHiveBrandMark = () => {
+          try {
+            ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({
+              name: 'sidebar.brand.mark',
+              id: 'hive-brand-mark',
+              priority: -100,
+            }, brandMarkComponent))
+          } catch (error) {
+            console.warn('[hive] 品牌图标替换失败：' + String(error?.message ?? error))
+          }
+        }
+        mountHiveBrandMark()
         const mountHiveBrand = () => {
           if (hiveBrandDispose) return
           try {
