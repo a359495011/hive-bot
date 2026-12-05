@@ -520,6 +520,17 @@ window.__ModuleLoader__.load({
         // 自测已完成（2026-12-05）：selection.set({sessionId}) 端到端可用，不再每次启动切换会话
         setTimeout(probeUiWorkspace, 2500)
 
+        // 验证槽位系统：往 sidebar.footer.action 放一个小块（ds-bot 也用这个槽）
+        try {
+          ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+            name: 'sidebar.footer.action',
+            id: 'hive-footer-test',
+            order: -300,
+          }, () => h('div', { style: { padding: '4px 8px', fontSize: 11, background: '#e6f4ff', borderRadius: 6 } }, 'HiveBot')))
+        } catch (error) {
+          console.warn('[hive] footer 槽位注册失败：' + String(error?.message ?? error))
+        }
+
         // 只开一处注入：接管 sidebar.workspaces（两段式：最近 + 团队）
         try {
           const existing = ctx.slots.entries?.('sidebar.workspaces') ?? []
