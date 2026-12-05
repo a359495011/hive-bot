@@ -584,9 +584,9 @@ window.__ModuleLoader__.load({
             title: '打开 / 收起 HiveBot 工作台',
             onClick: () => {
               try {
-                if (typeof window.__enterHiveSurface === 'function') { window.__enterHiveSurface(); return }
+                if (typeof window.__toggleHiveSidebar === 'function') { window.__toggleHiveSidebar(); return }
                 window.__openHiveApp?.()
-              } catch (e) { console.warn('[hive] 切回团队栏失败：' + String(e?.message ?? e)) }
+              } catch (e) { console.warn('[hive] 切换失败：' + String(e?.message ?? e)) }
             },
           }, 'HiveBot')))
         } catch (error) {
@@ -608,15 +608,7 @@ window.__ModuleLoader__.load({
         }
         // 品牌行替换：顶部放「HiveBot + 切换至 DSH 主界面」，保证任何状态下都能切回
         let hiveBrandDispose = null
-        const brandComponent = () => h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, padding: '2px 4px' } },
-          h('span', { style: { fontWeight: 800, fontSize: 13, letterSpacing: 0.3 } }, 'HiveBot'),
-          h('button', {
-            style: { marginLeft: 6, fontSize: 10, border: '1px solid #e6e1d6', background: '#fff', borderRadius: 999, padding: '1px 8px', cursor: 'pointer' },
-            onClick: () => {
-              try { localStorage.setItem(SURFACE_KEY, 'agent') } catch { /* 忽略 */ }
-              unmountHiveSidebar()
-            },
-          }, '切换至 DSH'))
+        const brandComponent = () => h('span', { style: { fontWeight: 800, fontSize: 13, letterSpacing: 0.3 } }, 'HiveBot')
         const mountHiveBrand = () => {
           if (hiveBrandDispose) return
           try {
@@ -660,8 +652,13 @@ window.__ModuleLoader__.load({
             hiveSidebarDispose = null
           }
         }
-        // 给底栏入口用：切回 bot 模式并重新挂载
-        window.__enterHiveSurface = () => {
+        // 切换器放左下角（底栏）：点一下在「团队栏 / 原生 DSH」之间来回切
+        window.__toggleHiveSidebar = () => {
+          if (hiveSidebarDispose) {
+            try { localStorage.setItem(SURFACE_KEY, 'agent') } catch { /* 忽略 */ }
+            unmountHiveSidebar()
+            return
+          }
           try { localStorage.setItem(SURFACE_KEY, 'bot') } catch { /* 忽略 */ }
           mountHiveSidebar()
         }
