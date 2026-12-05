@@ -346,11 +346,12 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         // 只用一处注入：接管 sidebar.workspaces（与 ds-bot 同一做法）。
         // 点团队 → ctx.uiWorkspace.openSession(sessionId)：切 DSH 原生聊天。
-        function TeamSidebar() {
+        function TeamSidebar(props) {
+          const onExit = props?.onExit
           const [teams, setTeams] = React.useState([])
           const [openIds, setOpenIds] = React.useState(() => new Set())
-          // 默认收起：整块面板只占一行，原生会话列表紧跟在下面（占满整栏会把会话顶没了）
-          const [expanded, setExpanded] = React.useState(false)
+          // 整栏模式（对标 yuyu-bot）：默认只占一行，点开才整栏接管，底部有固定返回口
+          const [takeover, setTakeover] = React.useState(false)
           React.useEffect(() => {
             let alive = true
             const load = () => fetch('/hive/sidebar.json', { headers: { accept: 'application/json' } })
@@ -444,15 +445,28 @@ window.__ModuleLoader__.load({
                     }))
                 })) : null)
             }))
-          return h('div', { style: { padding: '2px 6px' } },
+          return h('div', {
+            style: {
+              padding: '2px 6px',
+              boxSizing: 'border-box',
+              ...(takeover ? { height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column' } : null),
+            },
+          },
             h('div', {
               style: { display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', cursor: 'pointer', fontWeight: 700, fontSize: 12, opacity: 0.7, userSelect: 'none' },
-              onClick: () => setExpanded(value => !value),
+              onClick: () => setTakeover(value => !value),
+              title: takeover ? '收起，回到 DSH 会话列表' : '整栏展开 HiveBot 团队',
             },
-              h('span', { style: { width: 12 } }, expanded ? '▾' : '▸'),
+              h('span', { style: { width: 12 } }, takeover ? '▾' : '▸'),
               h('span', { style: { flex: 1 } }, 'HiveBot 团队'),
-              h('span', { style: { fontSize: 11, opacity: 0.6 } }, String(teams.length))),
-            expanded ? full : null)
+              h('span', { style: { fontSize: 11, opacity: 0.6 } }, takeover ? '整栏' : String(teams.length))),
+            takeover ? h('div', { style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 6 } },
+              h('div', { style: { flex: 1, minHeight: 0, overflow: 'auto' } }, full),
+              h('button', {
+                type: 'button',
+                onClick: () => { setTakeover(false); try { onExit?.() } catch { /* 退出失败不影响界面收起 */ } },
+                style: { flex: 'none', margin: '2px 2px 6px', border: '1px solid #e6e1d6', background: '#fff', borderRadius: 10, padding: '7px 10px', fontSize: 12, cursor: 'pointer', color: '#6f6b60' },
+              }, '← 返回 DSH 会话列表')) : null)
         }
 
         // 探针：确认 ctx.uiWorkspace 是否存在、有哪些方法（用于诊断 openSession）
@@ -583,10 +597,11 @@ window.__ModuleLoader__.load({
           console.warn('[hive] footer 槽位注册失败：' + String(error?.message ?? error))
         }
 
-        // 【已废弃 2026-12-05】不再注册 sidebar.workspaces：
-        // 这个槽位和 DSH 原生工作区列表是同一个座位，priority -100 会把整列顶掉，
-        // 主区选不到原会话，界面停在占位页。团队入口只走底栏 footer.action。
-        // 参考：yuyu-bot 在 Windows 也占这个槽，但那会让原生列表消失——我们不做。
+        // 【2026-12-05 决定：不接管 sidebar.workspaces】
+        // 实测：这个槽位与 DSH 原生工作区列表是同一座位，priority -100 会把整列顶掉，
+        // 主区选不到原生会话直接停在占位页（当天发生过两次）。
+        // 团队入口只走 sidebar.footer.action（底栏 HiveBot → 工作台），不侵入宿主列表。
+
 
         // 探针：看这个槽位里注册了谁（判断注入是否真的生效）
         setTimeout(() => {
