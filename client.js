@@ -349,6 +349,8 @@ window.__ModuleLoader__.load({
         function TeamSidebar() {
           const [teams, setTeams] = React.useState([])
           const [openIds, setOpenIds] = React.useState(() => new Set())
+          // 默认收起：整块面板只占一行，原生会话列表紧跟在下面（占满整栏会把会话顶没了）
+          const [expanded, setExpanded] = React.useState(false)
           React.useEffect(() => {
             let alive = true
             const load = () => fetch('/hive/sidebar.json', { headers: { accept: 'application/json' } })
@@ -391,8 +393,9 @@ window.__ModuleLoader__.load({
               if (prev !== '') { try { sel.set({ sessionId: prev }) } catch { /* 回滚失败没办法 */ } }
             }
           }
-          const recent = teams.slice(0, 3)
-          return h('div', { style: { padding: '8px 6px', fontSize: 13, minHeight: 240, background: '#fff7e6', border: '1px solid #f0c987', borderRadius: 8, overflow: 'auto' } },
+          // 「最近」= 按最后一条消息时间倒序，取前 3（不是拿列表前三个）
+          const recent = [...teams].sort((a, b) => Number(b.lastAt ?? 0) - Number(a.lastAt ?? 0)).slice(0, 3)
+          const full = h('div', { style: { padding: '8px 6px', fontSize: 13, background: '#fff7e6', border: '1px solid #f0c987', borderRadius: 8, overflow: 'auto' } },
             h('div', { style: { fontWeight: 700, fontSize: 12, opacity: 0.7, padding: '0 8px 6px' } }, 'HiveBot 团队'),
             h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '10px 0 12px' } },
               h('img', { src: '/hive/assets/avatar-whale-final.png', style: { width: 52, height: 52, borderRadius: 14, objectFit: 'cover' } }),
@@ -441,6 +444,15 @@ window.__ModuleLoader__.load({
                     }))
                 })) : null)
             }))
+          return h('div', { style: { padding: '2px 6px' } },
+            h('div', {
+              style: { display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', cursor: 'pointer', fontWeight: 700, fontSize: 12, opacity: 0.7, userSelect: 'none' },
+              onClick: () => setExpanded(value => !value),
+            },
+              h('span', { style: { width: 12 } }, expanded ? '▾' : '▸'),
+              h('span', { style: { flex: 1 } }, 'HiveBot 团队'),
+              h('span', { style: { fontSize: 11, opacity: 0.6 } }, String(teams.length))),
+            expanded ? full : null)
         }
 
         // 探针：确认 ctx.uiWorkspace 是否存在、有哪些方法（用于诊断 openSession）
@@ -571,25 +583,11 @@ window.__ModuleLoader__.load({
           console.warn('[hive] footer 槽位注册失败：' + String(error?.message ?? error))
         }
 
-        // 只开一处注入：接管 sidebar.workspaces（两段式：最近 + 团队）
-        try {
-          const existing = ctx.slots.entries?.('sidebar.workspaces') ?? []
-          const maxPriority = existing.reduce((max, e) => Math.max(max, Number(e?.priority ?? 0)), 0)
-          ctx.slots.inject('sidebar.workspaces', () => {
-            try {
-              fetch('/hive/debug/dom?payload=' + encodeURIComponent(JSON.stringify({ probe: 'inject-fired' })), { headers: { accept: 'application/json' } }).catch(() => {})
-            } catch { /* 探针失败不影响功能 */ }
-            return ctx.slots.register({
-              name: 'sidebar.workspaces',
-              id: 'hive-teams',
-              // 实测（对标 yuyu-bot BOT_PRIORITY=-100）：槽位 priority 越小越优先。
-              // 之前用 +1000 等于把自己排到最后，所以一直不显示。
-              priority: -100,
-            }, () => h(TeamSidebar, {}))
-          })
-        } catch (error) {
-          console.warn('[hive] 槽位注册失败：' + String(error?.message ?? error))
-        }
+        // 【已废弃 2026-12-05】不再注册 sidebar.workspaces：
+        // 这个槽位和 DSH 原生工作区列表是同一个座位，priority -100 会把整列顶掉，
+        // 主区选不到原会话，界面停在占位页。团队入口只走底栏 footer.action。
+        // 参考：yuyu-bot 在 Windows 也占这个槽，但那会让原生列表消失——我们不做。
+
         // 探针：看这个槽位里注册了谁（判断注入是否真的生效）
         setTimeout(() => {
           try {
