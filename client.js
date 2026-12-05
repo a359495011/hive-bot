@@ -596,6 +596,55 @@ window.__ModuleLoader__.load({
         // 左栏接管（对标鱼鱼）：bot 模式 = 我们的团队栏；agent 模式 = 原生 DSH。
         // 关键：模式存 localStorage，切换时真正卸载/挂载，主区不会锁死。
         const SURFACE_KEY = 'hive.surface'
+        function HiveTeamTree({ openSession }) {
+          const [teams, setTeams] = React.useState([])
+          const [openIds, setOpenIds] = React.useState(() => new Set())
+          React.useEffect(() => {
+            let alive = true
+            const load = () => fetch('/hive/sidebar.json', { headers: { accept: 'application/json' } })
+              .then(r => r.json())
+              .then(data => { if (alive && Array.isArray(data?.teams)) setTeams(data.teams) })
+              .catch(() => {})
+            load()
+            const timer = setInterval(load, 6000)
+            return () => { alive = false; clearInterval(timer) }
+          }, [])
+          const recent = teams.slice(0, 3)
+          return h('div', { style: { padding: '4px 6px' } },
+            h('div', { style: { fontSize: 11, opacity: 0.55, margin: '6px 8px' } }, '最近'),
+            ...recent.map(team => h('div', {
+              key: 'r-' + team.id,
+              style: { padding: '6px 8px', borderRadius: 8, cursor: 'pointer' },
+              onClick: () => openSession(team.sessionId),
+            },
+              h('div', { style: { fontWeight: 600, fontSize: 13 } }, team.name),
+              h('div', { style: { fontSize: 11, opacity: 0.6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, team.last || '（还没有消息）'))),
+            h('div', { style: { fontSize: 11, opacity: 0.55, margin: '10px 8px 4px' } }, '团队'),
+            ...teams.map(team => {
+              const expanded = openIds.has(team.id)
+              return h('div', { key: team.id },
+                h('div', {
+                  style: { display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 13 },
+                  onClick: () => {
+                    setOpenIds(prev => {
+                      const next = new Set(prev)
+                      if (next.has(team.id)) next.delete(team.id); else next.add(team.id)
+                      return next
+                    })
+                  },
+                },
+                  h('span', { style: { width: 10, opacity: 0.6 } }, expanded ? '▾' : '▸'),
+                  h('span', { style: { flex: 1 } }, team.name),
+                  h('span', { style: { opacity: 0.5, fontSize: 11 } }, String(team.count ?? 0))),
+                expanded ? (team.memberList ?? []).map(m => h('div', {
+                  key: m.name,
+                  style: { display: 'flex', alignItems: 'center', gap: 8, padding: '4px 8px 4px 26px', cursor: 'pointer' },
+                  onClick: () => openSession(m.sessionId),
+                },
+                  h('span', { style: { width: 22, height: 22, borderRadius: 6, background: '#eef4fa', color: '#2f6f9f', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11 } }, String(m.name).slice(0, 1)),
+                  h('span', { style: { fontSize: 12.5 } }, m.name))) : null)
+            }))
+        }
         function HiveSidebarPanel({ onSwitch }) {
           return h('div', {
             style: {
@@ -615,7 +664,7 @@ window.__ModuleLoader__.load({
               h('span', { style: { width: 26, height: 26, borderRadius: 8, background: 'linear-gradient(135deg,#7fc9f0,#3d8fd0)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15 } }, '🐳'),
               h('span', { style: { fontWeight: 800, fontSize: 14 } }, 'HiveBot')),
             h('div', { style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } }, null,
-              h('div', { style: { flex: 1, minHeight: 0, overflow: 'auto' } }, h(TeamSidebar, {}))),
+              h('div', { style: { flex: 1, minHeight: 0, overflow: 'auto' } }, h(HiveTeamTree, { openSession: sid => { try { if (sid) ctx.uiWorkspace?.openSession?.(sid) } catch (e) { console.warn('[hive] 开会话失败：' + String(e?.message ?? e)) } } }))),
             h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderTop: '1px solid #e8e3d8' } },
               h('button', {
                 style: { flex: 1, fontSize: 11, border: '1px solid #e6e1d6', background: '#fff', borderRadius: 8, padding: '5px 8px', cursor: 'pointer' },
