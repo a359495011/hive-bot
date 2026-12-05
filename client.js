@@ -620,14 +620,28 @@ window.__ModuleLoader__.load({
             : teams.filter(t => String(t.name).includes(keyword) || (t.memberList ?? []).some(m => String(m.name).includes(keyword)))
           const recent = shown.slice(0, 3)
           const PALETTE = ['#e2734f', '#4fa3e2', '#57b894', '#c98a5b', '#8a6fd1', '#d0637f', '#5b8c6a', '#b08a3e']
+          const AVATARS = [
+            '/hive/assets/avatar-whale-final.png',
+            '/hive/assets/avatar-whale-cute.png',
+            '/hive/assets/avatar-shark.svg',
+            '/hive/assets/avatar-square.svg',
+            '/hive/assets/avatar-dark-cute.svg',
+          ]
           const colorOf = name => {
             let hash = 0
             for (let i = 0; i < name.length; i += 1) hash = (hash * 31 + name.charCodeAt(i)) % 997
             return PALETTE[hash % PALETTE.length]
           }
-          const avatar = (name, size) => h('span', {
-            style: { width: size, height: size, borderRadius: '50%', background: colorOf(String(name)), color: '#fff', fontSize: size * 0.44, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' },
-          }, String(name).slice(-1))
+          const avatarOf = name => {
+            let hash = 0
+            for (let i = 0; i < name.length; i += 1) hash = (hash * 31 + name.charCodeAt(i)) % 997
+            return AVATARS[hash % AVATARS.length]
+          }
+          const avatar = (name, size) => h('img', {
+            src: avatarOf(String(name)),
+            alt: '',
+            style: { width: size, height: size, borderRadius: '50%', objectFit: 'cover', flex: 'none', background: '#eef4fa' },
+          })
           return h('div', { style: { padding: '0 6px 8px' } },
             // 主脑卡
             h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '10px 0 12px' } },
