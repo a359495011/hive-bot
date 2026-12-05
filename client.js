@@ -531,8 +531,18 @@ window.__ModuleLoader__.load({
             id: 'hive-footer-test',
             order: -300,
           }, () => h('div', {
-            style: { padding: '4px 8px', fontSize: 11, background: '#e6f4ff', borderRadius: 6, cursor: 'pointer' },
-            onClick: () => { try { window.__openHiveApp?.() } catch (e) { console.warn('[hive] 打开工作台失败：' + String(e?.message ?? e)) } },
+            style: { padding: '4px 8px', fontSize: 11, background: '#e6f4ff', borderRadius: 6, cursor: 'pointer', userSelect: 'none' },
+            title: '打开 / 收起 HiveBot 工作台',
+            onClick: () => {
+              try {
+                const layer = document.getElementById('hive-wb')
+                if (layer && layer.style.display !== 'none') {
+                  layer.style.display = 'none'
+                  return
+                }
+                window.__openHiveApp?.()
+              } catch (e) { console.warn('[hive] 切换工作台失败：' + String(e?.message ?? e)) }
+            },
           }, 'HiveBot')))
         } catch (error) {
           console.warn('[hive] footer 槽位注册失败：' + String(error?.message ?? error))
