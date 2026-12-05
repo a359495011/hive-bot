@@ -597,14 +597,30 @@ window.__ModuleLoader__.load({
         // 关键：模式存 localStorage，切换时真正卸载/挂载，主区不会锁死。
         const SURFACE_KEY = 'hive.surface'
         function HiveSidebarPanel({ onSwitch }) {
-          return h('div', { style: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 } },
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, padding: '8px 10px', borderBottom: '1px solid #e8e3d8' } },
-              h('span', { style: { fontWeight: 700, fontSize: 12 } }, 'HiveBot'),
+          return h('div', {
+            style: {
+              position: 'fixed',
+              left: 0,
+              top: 44,               // 让开顶部「应用 / 编辑」栏
+              bottom: 0,
+              width: 292,
+              zIndex: 9000,
+              background: '#f7f5ef',
+              borderRight: '1px solid #e8e3d8',
+              display: 'flex',
+              flexDirection: 'column',
+            },
+          },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px 6px' } },
+              h('span', { style: { width: 26, height: 26, borderRadius: 8, background: 'linear-gradient(135deg,#7fc9f0,#3d8fd0)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15 } }, '🐳'),
+              h('span', { style: { fontWeight: 800, fontSize: 14 } }, 'HiveBot')),
+            h('div', { style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } }, null,
+              h('div', { style: { flex: 1, minHeight: 0, overflow: 'auto' } }, h(TeamSidebar, {}))),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderTop: '1px solid #e8e3d8' } },
               h('button', {
-                style: { marginLeft: 'auto', fontSize: 11, border: '1px solid #e6e1d6', background: '#fff', borderRadius: 6, padding: '2px 8px', cursor: 'pointer' },
+                style: { flex: 1, fontSize: 11, border: '1px solid #e6e1d6', background: '#fff', borderRadius: 8, padding: '5px 8px', cursor: 'pointer' },
                 onClick: () => { try { onSwitch?.() } catch (e) { console.warn('[hive] 切换失败：' + String(e?.message ?? e)) } },
-              }, '切换至 DSH 主界面')),
-            h('div', { style: { flex: 1, minHeight: 0 } }, h(TeamSidebar, {})))
+              }, '⇄ 切换至 DSH 主界面')))
         }
         // 品牌行替换：只把名字换成 HiveBot（切换器在左下角）
         let hiveBrandDispose = null
